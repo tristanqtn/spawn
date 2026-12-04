@@ -464,6 +464,15 @@ func main() {
 	case "__complete":
 		// Hidden: this is what the shell completion scripts call.
 		complete(args)
+	case "__changed":
+		// Hidden: this is what CI and CONTRIBUTING.md call to decide whether a change
+		// can merge itself. See changed.go.
+		out, note, err := changedReport(args)
+		if err != nil {
+			die(err)
+		}
+		fmt.Fprint(os.Stderr, note)
+		fmt.Print(out)
 	case "init":
 		dir, force, engagement := ".", false, false
 		for _, a := range args {

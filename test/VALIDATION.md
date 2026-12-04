@@ -163,6 +163,20 @@ fail without them. The two scripted suites are listed at the end.
 | `TestTruncateKeepsTheTail` | a path's useful end is kept |
 | `TestBannerHasNoEmoji` | ASCII only |
 
+### Classifying a change (M6)
+
+`spawn __changed` is what lets a tool PR merge with no maintainer, so the direction that
+matters is the permissive one: a path nobody anticipated must come back `engine`.
+
+| Test | Asserts |
+|---|---|
+| `TestClassifyChange` | profiles and pkgs are tool changes, `.md` is docs, a `.go` file or the workflow is the engine |
+| `TestAChangedBaseSuiteReachesEverySuiteBuiltOnIt` | a change to `recon` smokes active-directory, web and pentest, and not forensics |
+| `TestAMaintainedPackageReachesTheSuitesUsingIt` | `pkgs/<attr>.nix` names exactly the suites resolving that attribute |
+| `TestEveryMaintainedPackageIsInASuite` | no override exists that no smoke check covers |
+| `TestChangedReportIsGithubOutput` | stdout is `GITHUB_OUTPUT` form with a `fromJSON`-parseable suite list, empty included |
+| `TestAnUnrecognisedPathNeedsAMaintainer` | `go.mod`, a template, a nested or escaping path: all engine, all named in the report |
+
 ## Scripted suites
 
 These need a second environment or a live agent loop, so they are scripts rather than

@@ -133,7 +133,7 @@ func TestEveryDispatchedCommandIsDocumented(t *testing.T) {
 	}
 	// Aliases and the hidden completion hook are intentionally undocumented.
 	hidden := map[string]bool{
-		"__complete": true, "-h": true, "--help": true, "--version": true,
+		"__complete": true, "__changed": true, "-h": true, "--help": true, "--version": true,
 	}
 	re := regexp.MustCompile(`(?m)^\tcase "([a-z_-]+)"(?:, "([^"]+)")*:`)
 	caseRe := regexp.MustCompile(`"([a-zA-Z_-]+)"`)
