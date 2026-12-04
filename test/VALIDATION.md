@@ -176,6 +176,7 @@ matters is the permissive one: a path nobody anticipated must come back `engine`
 | `TestEveryMaintainedPackageIsInASuite` | no override exists that no smoke check covers |
 | `TestChangedReportIsGithubOutput` | stdout is `GITHUB_OUTPUT` form with a `fromJSON`-parseable suite list, empty included |
 | `TestAnUnrecognisedPathNeedsAMaintainer` | `go.mod`, a template, a nested or escaping path: all engine, all named in the report |
+| `TestTheWorkflowsMatchTheClassification` | the yaml conditions name every kind, call `__changed` rather than reimplementing it, and classify from the base checkout |
 
 ## Scripted suites
 

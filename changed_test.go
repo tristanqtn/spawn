@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -152,4 +153,37 @@ func TestAnUnrecognisedPathNeedsAMaintainer(t *testing.T) {
 			t.Errorf("%q is an engine change but the report names no file", p)
 		}
 	}
+}
+
+// The classification is a string crossing into yaml, where a rename fails silently:
+// a condition that matches nothing just never fires, and a tool PR would sit there
+// waiting for a human forever -- the exact failure this project exists to fix.
+func TestTheWorkflowsMatchTheClassification(t *testing.T) {
+	am := readFile(t, ".github/workflows/auto-merge.yml")
+	for _, k := range []changeKind{changeToolOnly, changeEngine, changeDocs} {
+		if !strings.Contains(am, "'"+string(k)+"'") {
+			t.Errorf("auto-merge.yml tests no condition for kind %q", k)
+		}
+	}
+	if !strings.Contains(am, "__changed") {
+		t.Error("auto-merge.yml does not call __changed, so it has its own rule")
+	}
+	if !strings.Contains(am, "pull_request_target") || strings.Contains(am, "github.head_ref") {
+		t.Error("auto-merge.yml must classify from the base checkout, never the PR's code")
+	}
+	ci := readFile(t, ".github/workflows/ci.yml")
+	for _, want := range []string{"needs.classify.outputs.kind", "needs.classify.outputs.suites"} {
+		if !strings.Contains(ci, want) {
+			t.Errorf("ci.yml does not consume %s, so nothing narrows", want)
+		}
+	}
+}
+
+func readFile(t *testing.T, p string) string {
+	t.Helper()
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }

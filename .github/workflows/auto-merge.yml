@@ -1,0 +1,63 @@
+name: auto-merge
+
+# M6's exit criterion: a tool PR from someone who is not the maintainer merges green
+# with no maintainer action. This job is the "no maintainer action" half -- it asks
+# `spawn __changed` whether the PR is tool-only and, if so, turns on GitHub's own
+# auto-merge. GitHub then merges when the required checks pass, so the decision about
+# whether the tool WORKS stays with ci.yml's smoke jobs, where it belongs.
+#
+# pull_request_target, and nothing from the pull request is executed here: the checkout
+# is the base branch, so the binary doing the classifying is the one already reviewed.
+# The only thing that crosses from the PR is the list of changed path NAMES, passed as
+# arguments. A path containing whitespace splits into fragments that match nothing in
+# the whitelist, which classifies as `engine` -- so the failure direction is "a human
+# looks at it".
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  enable:
+    runs-on: ubuntu-latest
+    if: github.event.pull_request.draft == false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.base_ref }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+      - run: go build -o spawn .
+      - id: c
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          files=$(gh pr view "${{ github.event.pull_request.number }}" \
+            --json files --jq '.files[].path')
+          echo "changed:"; echo "$files" | sed 's/^/  /'
+          ./spawn __changed $files >> "$GITHUB_OUTPUT"
+      - name: tool-only, so let it merge itself
+        if: steps.c.outputs.kind == 'tool-only' || steps.c.outputs.kind == 'docs'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh pr merge "${{ github.event.pull_request.number }}" --auto --squash || {
+            echo '::error::auto-merge is off for this repository.' \
+              'Settings -> General -> Allow auto-merge.'
+            exit 1
+          }
+      - name: an engine change waits for a human
+        # Once, on open -- not again on every push to the branch.
+        if: steps.c.outputs.kind == 'engine' && github.event.action == 'opened'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh pr comment "${{ github.event.pull_request.number }}" --body \
+            'This pull request changes the engine, not just a tool, so it waits for a
+          maintainer. Run `spawn __changed $(git diff --name-only main...HEAD)` to see
+          which file decided that. Splitting the tool additions into their own pull
+          request gets those merged without waiting.' || true
