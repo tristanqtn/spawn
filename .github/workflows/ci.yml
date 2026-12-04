@@ -37,8 +37,10 @@ jobs:
           fi
           # checkout ran with fetch-depth 0, so origin/<base> is already here.
           files=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
-          echo "changed:"; echo "$files" | sed 's/^/  /'
+          echo "changed:"
+          echo "$files"
           # Unquoted on purpose: __changed takes one path per argument.
+          # shellcheck disable=SC2086
           ./spawn __changed $files >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 

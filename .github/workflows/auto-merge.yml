@@ -38,7 +38,11 @@ jobs:
         run: |
           files=$(gh pr view "${{ github.event.pull_request.number }}" \
             --json files --jq '.files[].path')
-          echo "changed:"; echo "$files" | sed 's/^/  /'
+          echo "changed:"
+          echo "$files"
+          # Unquoted on purpose: one path per argument. A path with whitespace
+          # therefore splits, matches nothing, and classifies as engine.
+          # shellcheck disable=SC2086
           ./spawn __changed $files >> "$GITHUB_OUTPUT"
       - name: tool-only, so let it merge itself
         if: steps.c.outputs.kind == 'tool-only' || steps.c.outputs.kind == 'docs'
@@ -56,6 +60,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # shellcheck disable=SC2016  # the backticked commands are literal text
           gh pr comment "${{ github.event.pull_request.number }}" --body \
             'This pull request changes the engine, not just a tool, so it waits for a
           maintainer. Run `spawn __changed $(git diff --name-only main...HEAD)` to see
