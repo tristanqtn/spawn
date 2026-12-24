@@ -80,13 +80,11 @@ checksum:
   name_template: SHA256SUMS
   algorithm: sha256
 
+# GitHub's own notes: one line per merged pull request, credited by @handle. The
+# commit-based modes print every author's email address on the release page, and on a
+# first release list the entire history.
 changelog:
-  use: github
-  sort: asc
-  filters:
-    exclude:
-      - "^Merge pull request"
-      - "^Merge branch"
+  use: github-native
 
 release:
   github:
@@ -96,6 +94,6 @@ release:
   prerelease: auto
   footer: |
     **Install:** download the archive for your architecture, check it against
-    `SHA256SUMS`, and put `spawn` on your PATH — or install the `.deb` / `.rpm`. Then
-    run `spawn doctor`. Every asset carries a build provenance attestation:
+    `SHA256SUMS`, and put `spawn` on your PATH — or install the `.deb` / `.rpm`
+    (`apt install ./spawn_…deb`, `dnf install ./spawn_…rpm`). Then run `spawn doctor`. Every asset carries a build provenance attestation:
     `gh attestation verify <file> --repo tristanqtn/spawn`.

@@ -189,8 +189,8 @@ hands over to GoReleaser. What ships is defined in `.goreleaser.yaml` alone: lin
 amd64/arm64 archives (binary, completions, examples, docs), `.deb` and `.rpm` packages
 that install the completions system-wide, `SHA256SUMS`, and a build provenance
 attestation for each asset. A tag with a suffix, such as `v0.2.0-rc.1`, becomes a
-pre-release. The changelog is generated from the commits since the previous tag, which
-is one more reason to keep commit subjects readable.
+pre-release. The release notes are GitHub's own, one line per pull request merged since
+the previous tag, which is one more reason to keep pull request titles readable.
 
 To see exactly what a release would contain without publishing anything:
 
