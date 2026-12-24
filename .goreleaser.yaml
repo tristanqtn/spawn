@@ -1,0 +1,101 @@
+# What a release ships, and the single place that says so: release.yml runs it on a
+# tag, and ci.yml runs it in snapshot mode on every push so packaging cannot break
+# unnoticed between releases.
+#
+# The binary is the whole runtime. Suites, the pkgs/ overlays and `spawn init`'s
+# templates are embedded with go:embed, so nothing else has to be installed for spawn
+# to work -- the archive and packages add completions, examples and docs around it.
+version: 2
+
+project_name: spawn
+
+before:
+  hooks:
+    - go mod verify
+    # Generated from the binary itself, so the shipped scripts can never disagree with
+    # the commands it dispatches.
+    - mkdir -p build/completions
+    - sh -c 'go run . completion bash > build/completions/spawn.bash'
+    - sh -c 'go run . completion zsh  > build/completions/_spawn'
+    - sh -c 'go run . completion fish > build/completions/spawn.fish'
+
+builds:
+  - id: spawn
+    binary: spawn
+    env:
+      - CGO_ENABLED=0
+    goos: [linux]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+    # Same source, same bytes: file times come from the commit, not the build host.
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - id: spawn
+    formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    wrap_in_directory: true
+    files:
+      - README.md
+      - CONTRIBUTING.md
+      - LICENSE*
+      - examples/*.toml
+      - src: build/completions/*
+        dst: completions
+        strip_parent: true
+
+nfpms:
+  - id: spawn
+    package_name: spawn
+    homepage: https://github.com/tristanqtn/spawn
+    license: MIT
+    # A handle, not an address: put a contact here if you want one in the package.
+    maintainer: tristanqtn
+    description: |-
+      Declarative, disposable environments built with nix and run in rootless podman.
+      Needs a multi-user nix install on the host; `spawn doctor` checks the rest.
+    formats: [deb, rpm]
+    bindir: /usr/bin
+    # nix is required too, but no distribution packages a multi-user nix install, so
+    # it cannot be a dependency; `spawn doctor` says how to get it.
+    recommends:
+      - podman
+    contents:
+      - src: build/completions/spawn.bash
+        dst: /usr/share/bash-completion/completions/spawn
+      - src: build/completions/_spawn
+        dst: /usr/share/zsh/site-functions/_spawn
+      - src: build/completions/spawn.fish
+        dst: /usr/share/fish/vendor_completions.d/spawn.fish
+      - src: examples/*.toml
+        dst: /usr/share/doc/spawn/examples/
+      - src: README.md
+        dst: /usr/share/doc/spawn/README.md
+      - src: LICENSE
+        dst: /usr/share/doc/spawn/copyright
+
+checksum:
+  name_template: SHA256SUMS
+  algorithm: sha256
+
+changelog:
+  use: github
+  sort: asc
+  filters:
+    exclude:
+      - "^Merge pull request"
+      - "^Merge branch"
+
+release:
+  github:
+    owner: tristanqtn
+    name: spawn
+  # A tag like v1.2.0-rc.1 becomes a pre-release, never "latest".
+  prerelease: auto
+  footer: |
+    **Install:** download the archive for your architecture, check it against
+    `SHA256SUMS`, and put `spawn` on your PATH — or install the `.deb` / `.rpm`. Then
+    run `spawn doctor`. Every asset carries a build provenance attestation:
+    `gh attestation verify <file> --repo tristanqtn/spawn`.
