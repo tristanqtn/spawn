@@ -216,3 +216,23 @@ func TestGeneratedManifestsLiveInTheUsersOwnDataDir(t *testing.T) {
 		}
 	}
 }
+
+func TestEnvListReadsPodmanJSON(t *testing.T) {
+	out := `[{"Id":"db7e","State":"running","CreatedAt":"21 seconds ago","Created":1798106003,
+	  "Labels":{"spawn.name":"zeta","spawn.manifest":"/m/z.toml","spawn.profile":"/nix/store/x"}},
+	 {"Id":"4dee","State":"exited","CreatedAt":"2 hours ago",
+	  "Labels":{"spawn.name":"alpha","spawn.manifest":"/m/a.toml"}}]`
+	recs, err := parseEnvList(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(recs) != 2 || recs[0].Name != "alpha" || recs[1].Name != "zeta" {
+		t.Fatalf("records = %+v, want alpha then zeta", recs)
+	}
+	if r := recs[1]; r.State != "running" || r.Age != "21 seconds ago" || r.Manifest != "/m/z.toml" {
+		t.Errorf("zeta = %+v", r)
+	}
+	if recs, err := parseEnvList(""); err != nil || len(recs) != 0 {
+		t.Errorf("empty output = %v, %v", recs, err)
+	}
+}

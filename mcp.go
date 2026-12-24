@@ -420,15 +420,18 @@ func callTool(name string, raw json.RawMessage) (string, bool) {
 		return fmt.Sprintf("restored %q from %q and restarted it", a.Name, a.Tag), false
 
 	case "spawn_list":
-		out, err := podmanOut("ps", "-a", "--filter", "label=spawn.name", "--format",
-			`{{index .Labels "spawn.name"}} {{.State}}`)
+		recs, err := listEnvs("")
 		if err != nil {
 			return err.Error(), true
 		}
-		if out == "" {
+		if len(recs) == 0 {
 			return "no environments exist", false
 		}
-		return out, false
+		var b strings.Builder
+		for _, r := range recs {
+			fmt.Fprintf(&b, "%s %s\n", r.Name, r.State)
+		}
+		return strings.TrimRight(b.String(), "\n"), false
 
 	case "spawn_destroy":
 		if err := rm(a.Name, true); err != nil {

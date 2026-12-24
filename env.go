@@ -7,11 +7,13 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -265,23 +267,59 @@ func up(m *Manifest, manifestPath string, cmd []string) error {
 	return podmanIO(ex...)
 }
 
+// envRecord is one env as podman reports it.
+type envRecord struct{ Name, State, Age, Manifest string }
+
+// listEnvs reads spawn's containers, optionally only those in one state.
+//
+// As JSON, not a --format template: `{{index .Labels "spawn.name"}}` stopped working
+// on podman 6, where .Labels in a ps template is no longer a map, and `spawn ls`,
+// completion and spawn_list all failed with a template error. The JSON form has
+// carried Labels as an object since podman 4.
+func listEnvs(state string) ([]envRecord, error) {
+	args := []string{"ps", "-a", "--filter", "label=spawn.name", "--format", "json"}
+	if state != "" {
+		args = append(args, "--filter", "status="+state)
+	}
+	out, err := podmanOut(args...)
+	if err != nil {
+		return nil, err
+	}
+	return parseEnvList(out)
+}
+
+func parseEnvList(out string) ([]envRecord, error) {
+	if strings.TrimSpace(out) == "" {
+		return nil, nil
+	}
+	var cs []struct {
+		Labels    map[string]string
+		State     string
+		CreatedAt string
+	}
+	if err := json.Unmarshal([]byte(out), &cs); err != nil {
+		return nil, fmt.Errorf("could not read podman ps: %w", err)
+	}
+	recs := make([]envRecord, 0, len(cs))
+	for _, c := range cs {
+		recs = append(recs, envRecord{c.Labels["spawn.name"], c.State, c.CreatedAt, c.Labels["spawn.manifest"]})
+	}
+	sort.Slice(recs, func(i, j int) bool { return recs[i].Name < recs[j].Name })
+	return recs, nil
+}
+
 func ls() error {
-	out, err := podmanOut("ps", "-a", "--filter", "label=spawn.name", "--format",
-		`{{index .Labels "spawn.name"}}`+"\t"+`{{.State}}`+"\t"+`{{.RunningFor}}`+"\t"+
-			`{{index .Labels "spawn.manifest"}}`)
+	recs, err := listEnvs("")
 	if err != nil {
 		return err
 	}
-	if out == "" {
+	if len(recs) == 0 {
 		fmt.Println(ui.paint(ui.dim, "no envs yet. Write a spawn.toml and run: spawn up"))
 		return nil
 	}
 	t := newTable("NAME", "STATE", "AGE", "PERSIST", "MANIFEST")
-	for _, line := range strings.Split(out, "\n") {
-		f := strings.Split(line, "\t")
-		for len(f) < 4 {
-			f = append(f, "")
-		}
+	for _, r := range recs {
+		f := []string{r.Name, r.State, r.Age, r.Manifest}
 		state := f[1]
 		switch state {
 		case "running":
