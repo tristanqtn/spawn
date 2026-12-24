@@ -192,6 +192,7 @@ comment says what the reproduction did.
 | `TestImportNeverWritesThroughALinkInTheArchive` | an archive's symlink, absolute or climbing, cannot steer a later member's write outside the stage |
 | `TestHostReachListsEverythingThatTouchesTheHost` | mounts, `files.from`, secrets, a VPN config path and published ports are what stop `spawn import` before it builds |
 | `TestEgressPolicyDoesNotHandTheEnvTheKeys` | `deny` and both VPN kinds never give the container `NET_ADMIN`, so code in it cannot flush its own policy |
+| `TestIPv6AllowEntriesUseTheIPv6Family` | an IPv6 `network.allow` entry renders as `ip6 daddr`, so it no longer breaks the whole policy |
 
 ## Scripted suites
 

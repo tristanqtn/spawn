@@ -197,6 +197,17 @@ func TestEgressPolicyDoesNotHandTheEnvTheKeys(t *testing.T) {
 	}
 }
 
+func TestIPv6AllowEntriesUseTheIPv6Family(t *testing.T) {
+	m := mustParse(t, "schema = 1\nname = \"x\"\ntools = [\"nmap\"]\n"+
+		"[network]\negress = \"deny\"\nallow = [\"2001:db8::/32\", \"2001:db8::1\", \"10.0.0.0/8\"]\n")
+	rs := m.nftRuleset(nil)
+	for _, want := range []string{"ip6 daddr 2001:db8::/32 accept", "ip6 daddr 2001:db8::1 accept", "ip daddr 10.0.0.0/8 accept"} {
+		if !strings.Contains(rs, want) {
+			t.Errorf("ruleset lacks %q:\n%s", want, rs)
+		}
+	}
+}
+
 func TestGeneratedManifestsLiveInTheUsersOwnDataDir(t *testing.T) {
 	isolate(t)
 	for _, p := range []string{mcpManifestPath("probe"), smokeManifestPath("probe")} {
