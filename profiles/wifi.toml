@@ -20,6 +20,9 @@ tools = [
   "bully", "reaverwps", "pixiewps",
   "kismet", "horst", "bettercap",
   "hostapd", "wpa_supplicant", "iw", "wirelesstools", "macchanger",
+  # a captured handshake is only half the job: crack it here (hcxpcapngtool turns it
+  # into hashcat's 22000 format), and dnsmasq for an evil twin's DHCP and DNS
+  "hashcat", "pocl", "dnsmasq", "wireshark-cli",
 ]
 
 [smoke]
@@ -41,3 +44,5 @@ tools = [
 "wifite2" = "command -v wifite"
 "wirelesstools" = "command -v iwconfig"
 "wpa_supplicant" = "command -v wpa_supplicant"
+"pocl" = 'test -f "$SPAWN_PROFILE/etc/OpenCL/vendors/pocl.icd"'
+"wireshark-cli" = "tshark --version"

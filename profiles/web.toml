@@ -14,6 +14,9 @@ tools = [
   "httpie", "zap",
   # Crawling and screenshotting, which is most of what triage actually is.
   "gospider", "hakrawler", "cariddi", "gowitness",
+  # a scriptable proxy, injection beyond SQL, out-of-band callbacks, JWTs, APIs
+  "mitmproxy", "commix", "dirsearch", "ghauri", "xsstrike", "kiterunner", "interactsh",
+  "jwt-cli", "qsreplace", "unfurl",
 ]
 
 [smoke]
@@ -36,3 +39,5 @@ tools = [
 "wfuzz" = "command -v wfuzz"
 "whatweb" = "command -v whatweb"
 "zap" = "command -v zap"
+"interactsh" = "command -v interactsh-client"
+"jwt-cli" = "command -v jwt"

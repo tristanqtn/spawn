@@ -5,7 +5,7 @@
 # useless, and `allow = [...]` with a short list is usually wrong too. Run this one
 # through the VPN instead -- `spawn audit` afterwards shows what it reached for.
 #
-# metagoofil, phoneinfoga, shodan, spiderfoot and sublist3r are deliberately absent:
+# metagoofil, phoneinfoga, spiderfoot and sublist3r are deliberately absent:
 # none resolve in the pin, under any attr name tried. Named here so the gap is a
 # recorded fact rather than an oversight.
 description = "passive collection: theharvester, amass, subfinder, maigret"
@@ -29,6 +29,9 @@ tools = [
 
   # reading what comes back
   "exiftool", "recon-ng",
+  # look-alike domains, accounts, cloud buckets, and the search engines for devices
+  "dnstwist", "socialscan", "metabigor", "s3scanner", "python3Packages.shodan",
+  "python3Packages.censys", "ghunt",
 ]
 
 [smoke]
@@ -49,3 +52,5 @@ tools = [
 "theharvester" = "command -v theHarvester"
 "trufflehog" = "trufflehog --version"
 "whatweb" = "command -v whatweb"
+"python3Packages.shodan" = "command -v shodan"
+"python3Packages.censys" = "command -v censys"

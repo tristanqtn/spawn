@@ -11,6 +11,10 @@ tools = [
   "binwalk", "foremost", "steghide", "stegseek", "exiftool", "zbar",
   "python3Packages.sympy", "python3Packages.gmpy2", "python3Packages.pycryptodome",
   "p7zip", "unrar-free",
+  # ROP and exploit helpers, a gdb that shows you the heap, and Android
+  "ropgadget", "python3Packages.ropper", "one_gadget", "gef", "python3Packages.z3-solver",
+  "rubyPackages.seccomp-tools", "python3Packages.pyelftools", "pwninit",
+  "zsteg", "outguess", "apktool", "jadx",
 ]
 
 [smoke]
@@ -45,3 +49,8 @@ python3 -c 'from pwn import p32, u32; assert u32(p32(0x41424344)) == 0x41424344'
 "upx" = "command -v upx"
 "xxd" = "command -v xxd"
 "zbar" = "command -v zbarimg"
+"ropgadget" = "command -v ROPgadget"
+"python3Packages.ropper" = "command -v ropper"
+"python3Packages.z3-solver" = "python3 -c 'import z3; print(z3.get_version_string())'"
+"rubyPackages.seccomp-tools" = "command -v seccomp-tools"
+"python3Packages.pyelftools" = "python3 -c 'import elftools'"

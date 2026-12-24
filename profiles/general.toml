@@ -34,6 +34,10 @@ tools = [
 
   # scripting
   "python3", "tealdeer", "man-pages",
+  # archives, processes and the network view a stock distro gives you for free --
+  # coreutils has none of tar, ps, kill, lsof or netstat, and there is no base image
+  "gnutar", "xz", "zstd", "bzip2", "zip", "procps", "psmisc", "lsof", "util-linux",
+  "nettools", "mtr", "traceroute", "nano", "pv", "sqlite", "python3Packages.requests",
 ]
 
 # A smoke entry is only needed where `command -v <attr>` would not find the tool --
@@ -97,3 +101,11 @@ tools = [
 "zsh-autosuggestions" = 'test -f "$SPAWN_PROFILE/share/zsh-autosuggestions/zsh-autosuggestions.zsh"'
 "zsh-completions" = 'test -d "$SPAWN_PROFILE/share/zsh"'
 "zsh-syntax-highlighting" = 'test -f "$SPAWN_PROFILE/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh"'
+"gnutar" = "tar --version"
+"xz" = "xz --version"
+"procps" = "ps --version"
+"psmisc" = "command -v killall"
+"util-linux" = "command -v lsblk"
+"nettools" = "command -v netstat"
+"sqlite" = "sqlite3 --version"
+"python3Packages.requests" = "python3 -c 'import requests; print(requests.__version__)'"

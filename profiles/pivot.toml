@@ -13,6 +13,8 @@ tools = [
   "openssh", "pwncat",
   # When the egress that exists is not the egress you wanted.
   "wstunnel", "udp2raw",
+  # a tunnel that comes back on its own, and a whole TUN device over a SOCKS proxy
+  "autossh", "tun2socks",
 ]
 
 [smoke]

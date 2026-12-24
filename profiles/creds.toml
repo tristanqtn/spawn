@@ -21,6 +21,9 @@ tools = [
   # Not every hash arrives as a hash: archives and volumes hold them too.
   "pdfcrack", "fcrackzip", "bruteforce-luks", "rsmangler",
   "seclists", "wordlists",
+  # online attacks beyond hydra, and identifying a hash before cracking it.
+  # brutespray is absent: its source hash no longer matches upstream at the pin.
+  "medusa", "ncrack", "haiti", "nth",
 ]
 
 [smoke]
