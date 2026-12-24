@@ -195,6 +195,7 @@ comment says what the reproduction did.
 | `TestIPv6AllowEntriesUseTheIPv6Family` | an IPv6 `network.allow` entry renders as `ip6 daddr`, so it no longer breaks the whole policy |
 | `TestEnvListReadsPodmanJSON` | `ls`, completion and `spawn_list` read podman's JSON, which podman 6 still labels as an object |
 | `TestAMaintainedPackageChangeNeedsAMaintainer` | a `pkgs/*.nix` change is `engine`: arbitrary nix evaluated on users' hosts never merges unreviewed |
+| `TestRootfsReadsRefuseALinkOutOfTheEnv` | diff, snapshot, fork and export open rootfs files through a Root, so a link swapped in mid-walk is skipped, never read from the host |
 
 ## Scripted suites
 

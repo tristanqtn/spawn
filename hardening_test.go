@@ -248,3 +248,30 @@ func TestEnvListReadsPodmanJSON(t *testing.T) {
 		t.Errorf("empty output = %v, %v", recs, err)
 	}
 }
+
+func TestRootfsReadsRefuseALinkOutOfTheEnv(t *testing.T) {
+	d := t.TempDir()
+	secret := filepath.Join(d, "secret")
+	if err := os.WriteFile(secret, []byte("host secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(d, "rootfs")
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	os.Symlink(secret, filepath.Join(root, "file"))
+	os.Symlink(d, filepath.Join(root, "dir"))
+	r, err := os.OpenRoot(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	for _, rel := range []string{"file", "dir/secret"} {
+		if f, err := openRegular(r, rel); err == nil {
+			f.Close()
+			t.Errorf("read %s through a link out of the rootfs", rel)
+		} else if !escaped(err) {
+			t.Errorf("%s: %v is not recognised as an escape, so a snapshot would fail on it", rel, err)
+		}
+	}
+}

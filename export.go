@@ -66,8 +66,14 @@ func exportEnv(env, dst string) (int64, error) {
 		return 0, err
 	}
 
-	// The rootfs, which is only what the env itself wrote.
+	// The rootfs, which is only what the env itself wrote. Read through a Root, for the
+	// reason hashTree gives: a running env can swap a file for a link mid-walk.
 	root := rootfsDir(env)
+	rr, err := os.OpenRoot(root)
+	if err != nil {
+		return 0, err
+	}
+	defer rr.Close()
 	err = filepath.Walk(root, func(p string, fi os.FileInfo, err error) error {
 		if err != nil {
 			if os.IsNotExist(err) || os.IsPermission(err) {
@@ -93,11 +99,16 @@ func exportEnv(env, dst string) (int64, error) {
 			// Sockets and devices cannot travel and are not state worth keeping.
 			return nil
 		}
-		b, err := os.ReadFile(p)
+		in, err := openRegular(rr, rel)
 		if err != nil {
-			if os.IsNotExist(err) || os.IsPermission(err) {
+			if os.IsNotExist(err) || os.IsPermission(err) || escaped(err) {
 				return nil
 			}
+			return err
+		}
+		b, err := io.ReadAll(in)
+		in.Close()
+		if err != nil {
 			return err
 		}
 		if err := tw.WriteHeader(&tar.Header{

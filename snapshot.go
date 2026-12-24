@@ -19,6 +19,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -26,6 +27,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -49,9 +51,19 @@ func snapshotsDir(env string) string { return filepath.Join(envDir(env), "snapsh
 func rootfsDir(env string) string    { return filepath.Join(envDir(env), "rootfs") }
 
 // hashTree records every file under root, keyed by its path inside the env.
+//
+// Files are opened through an os.Root, never by path. The walk sees a regular file,
+// but a running env can swap it -- or a directory above it -- for a link to a host
+// file before the open, and a read that followed it would hash (or, in copyDir and
+// export, copy) the host file. A snapshot is agent-callable, so a race is a retry loop.
 func hashTree(root string) (map[string]fileState, error) {
 	out := map[string]fileState{}
-	err := filepath.Walk(root, func(p string, fi os.FileInfo, err error) error {
+	r, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, err
+	}
+	defer r.Close()
+	err = filepath.Walk(root, func(p string, fi os.FileInfo, err error) error {
 		if err != nil {
 			// A file that vanished mid-walk is not worth failing over; a running env
 			// is allowed to be busy.
@@ -80,9 +92,9 @@ func hashTree(root string) (map[string]fileState, error) {
 		if err != nil {
 			return err
 		}
-		h, err := hashFile(p)
+		h, err := hashFile(r, rel)
 		if err != nil {
-			if os.IsNotExist(err) || os.IsPermission(err) {
+			if os.IsNotExist(err) || os.IsPermission(err) || escaped(err) {
 				return nil
 			}
 			return err
@@ -93,8 +105,8 @@ func hashTree(root string) (map[string]fileState, error) {
 	return out, err
 }
 
-func hashFile(p string) (string, error) {
-	f, err := os.Open(p)
+func hashFile(r *os.Root, rel string) (string, error) {
+	f, err := openRegular(r, rel)
 	if err != nil {
 		return "", err
 	}
@@ -175,6 +187,14 @@ func diffEnv(env string) ([]change, error) {
 // copyDir copies a tree, preserving permissions. Symlinks are recreated rather than
 // followed, so an env's own links survive a fork without being flattened.
 func copyDir(src, dst string) error {
+	r, err := os.OpenRoot(src)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	defer r.Close()
 	return filepath.Walk(src, func(p string, fi os.FileInfo, err error) error {
 		if err != nil {
 			if os.IsNotExist(err) {
@@ -211,9 +231,9 @@ func copyDir(src, dst string) error {
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 			return err
 		}
-		in, err := os.Open(p)
+		in, err := openRegular(r, rel)
 		if err != nil {
-			if os.IsNotExist(err) || os.IsPermission(err) {
+			if os.IsNotExist(err) || os.IsPermission(err) || escaped(err) {
 				return nil
 			}
 			return err
@@ -227,6 +247,19 @@ func copyDir(src, dst string) error {
 		_, err = io.Copy(out, in)
 		return err
 	})
+}
+
+// openRegular opens a file under r for reading, refusing a symlink in its place and
+// any path that resolves outside r.
+func openRegular(r *os.Root, rel string) (*os.File, error) {
+	return r.OpenFile(rel, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+}
+
+// escaped is the error a Root gives for a path that would leave it, or a link where a
+// regular file was: something in the env moved under the walk. Skipped, like a file
+// that vanished, rather than failing a whole snapshot on it.
+func escaped(err error) bool {
+	return strings.Contains(err.Error(), "path escapes from parent") || errors.Is(err, syscall.ELOOP)
 }
 
 var snapNameRe = attrRe
