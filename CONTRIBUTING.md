@@ -136,8 +136,9 @@ a file, so a fork has to set them again:
 
 ## What CI does to your pull request
 
-- **`build`** — `gofmt`, `go vet`, `go test -short`, cross-compile to
-  `linux/{amd64,arm64}`.
+- **`build`** — `gofmt`, `go vet`, `go test -short`, then the release itself in
+  snapshot mode: both architectures, the archives and the `.deb`/`.rpm`, and the `.deb`
+  installed and run. A packaging mistake fails on the pull request that made it.
 - **`suites`** — every suite is evaluated against the pinned nixpkgs with no licence
   opt-in, plus the integration tests against a real podman and a real store.
 - **`smoke`** — one job per affected suite, building the closure and running every tool

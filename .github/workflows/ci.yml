@@ -54,13 +54,19 @@ jobs:
       - run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
       - run: go vet ./...
       - run: go test -short ./...
-      - name: cross-compile
+      # The release path itself, in snapshot mode: both architectures, the archives and
+      # the .deb/.rpm. A packaging mistake fails here, on the pull request that made it,
+      # rather than on the tag.
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          distribution: goreleaser
+          version: "~> v2.20"
+          args: release --snapshot --clean
+      - name: the .deb installs and the binary runs
         run: |
-          v=$(git describe --tags --always --dirty 2>/dev/null || echo dev)
-          for arch in amd64 arm64; do
-            CGO_ENABLED=0 GOOS=linux GOARCH=$arch               go build -ldflags "-s -w -X main.version=$v" -o dist/spawn-linux-$arch .
-          done
-          ls -l dist/
+          sudo dpkg -i dist/spawn_*_linux_amd64.deb
+          spawn version
+          test -f /usr/share/bash-completion/completions/spawn
 
   # The shipped suites name ~100 nixpkgs attributes. Evaluation is what catches a
   # renamed attribute, an unfree licence or an insecure package, and it downloads
