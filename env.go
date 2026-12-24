@@ -291,6 +291,9 @@ func ls() error {
 }
 
 func stop(name string) error {
+	if err := validEnvName(name); err != nil {
+		return err
+	}
 	if inspect(name, "{{.Id}}") == "" {
 		return fmt.Errorf("no env named %q", name)
 	}
@@ -306,6 +309,9 @@ func stop(name string) error {
 // Directories named in persist are KEPT unless purge is set, so rebuilding from
 // scratch costs nothing you declared you wanted to keep.
 func rm(name string, purge bool) error {
+	if err := validEnvName(name); err != nil {
+		return err
+	}
 	if inspect(name, "{{.Id}}") == "" && !dirExists(envDir(name)) && !dirExists(persistDir(name)) {
 		return fmt.Errorf("no env named %q", name)
 	}

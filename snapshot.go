@@ -141,6 +141,9 @@ type change struct {
 
 // diffEnv compares the env's current contents against its baseline.
 func diffEnv(env string) ([]change, error) {
+	if err := validEnvName(env); err != nil {
+		return nil, err
+	}
 	bl, err := readBaseline(env)
 	if err != nil {
 		return nil, fmt.Errorf("no baseline for %q: it was created before diffs existed, "+
@@ -230,6 +233,9 @@ var snapNameRe = attrRe
 
 // snapshot copies the env's rootfs aside under a tag.
 func snapshot(env, tag string) (string, error) {
+	if err := validEnvName(env); err != nil {
+		return "", err
+	}
 	if inspect(env, "{{.Id}}") == "" && !dirExists(rootfsDir(env)) {
 		return "", fmt.Errorf("no env named %q", env)
 	}
@@ -260,6 +266,9 @@ func snapshot(env, tag string) (string, error) {
 }
 
 func listSnapshots(env string) ([]string, error) {
+	if err := validEnvName(env); err != nil {
+		return nil, err
+	}
 	es, err := os.ReadDir(snapshotsDir(env))
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -281,6 +290,13 @@ func listSnapshots(env string) ([]string, error) {
 // swapping the filesystem under a running container would leave it holding deleted
 // inodes, which is the same mistake that once made `spawn rm` destructive.
 func restore(env, tag string) error {
+	if err := validEnvName(env); err != nil {
+		return err
+	}
+	// The tag is a path component too: "../../other" restored another env's rootfs.
+	if !snapNameRe.MatchString(tag) {
+		return fmt.Errorf("snapshot tag %q is not a plain name", tag)
+	}
 	src := filepath.Join(snapshotsDir(env), tag, "rootfs")
 	if !dirExists(src) {
 		have, _ := listSnapshots(env)
@@ -312,6 +328,9 @@ func restore(env, tag string) error {
 // CRIU is unavailable on the WSL2 kernel, so a running process cannot be moved. The
 // fork starts fresh with the filesystem it inherited.
 func fork(env, newName string) error {
+	if err := validEnvName(env); err != nil {
+		return err
+	}
 	if !attrRe.MatchString(newName) {
 		return fmt.Errorf("env name %q is not [A-Za-z0-9_.+-]", newName)
 	}

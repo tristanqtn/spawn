@@ -27,6 +27,9 @@ const exportMeta = "spawn-export.toml"
 
 // exportEnv writes the env to a .tar.gz.
 func exportEnv(env, dst string) (int64, error) {
+	if err := validEnvName(env); err != nil {
+		return 0, err
+	}
 	if !dirExists(rootfsDir(env)) {
 		return 0, fmt.Errorf("no env named %q", env)
 	}

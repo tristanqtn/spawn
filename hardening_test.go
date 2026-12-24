@@ -1,0 +1,76 @@
+package main
+
+// Regression tests for the holes the pre-release audit found. Each one was reproduced
+// against the real binary before it was fixed; the comment on each test says what the
+// reproduction did, so the reason it exists does not have to be rediscovered.
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func isolate(t *testing.T) string {
+	t.Helper()
+	d := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", filepath.Join(d, "data"))
+	if err := os.MkdirAll(filepath.Join(dataDir(), "envs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+func TestEnvCommandsRefuseANameThatIsAPath(t *testing.T) {
+	d := isolate(t)
+	precious := filepath.Join(d, "precious")
+	if err := os.MkdirAll(precious, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	bad := "../../../precious"
+	if err := rm(bad, true); err == nil {
+		t.Error("rm accepted a path as an env name")
+	}
+	if !dirExists(precious) {
+		t.Fatal("rm deleted a directory outside spawn's data dir")
+	}
+	if err := stop(bad); err == nil {
+		t.Error("stop accepted a path as an env name")
+	}
+	if _, err := diffEnv(bad); err == nil {
+		t.Error("diff accepted a path as an env name")
+	}
+	if _, err := snapshot(bad, "t"); err == nil {
+		t.Error("snapshot accepted a path as an env name")
+	}
+	if _, err := listSnapshots(bad); err == nil {
+		t.Error("snapshots accepted a path as an env name")
+	}
+	if err := restore(bad, "t"); err == nil {
+		t.Error("restore accepted a path as an env name")
+	}
+	if err := fork(bad, "ok"); err == nil {
+		t.Error("fork accepted a path as an env name")
+	}
+	if _, err := exportEnv(bad, filepath.Join(d, "x.tar.gz")); err == nil {
+		t.Error("export accepted a path as an env name")
+	}
+	// Through MCP, which is where an agent -- or text an agent read -- picks the name.
+	for _, tool := range []string{"spawn_destroy", "spawn_diff", "spawn_snapshot", "spawn_restore", "spawn_exec"} {
+		if _, isErr := callTool(tool, []byte(`{"name":"`+bad+`","tag":"t","command":"true"}`)); !isErr {
+			t.Errorf("%s accepted a path as an env name", tool)
+		}
+	}
+	if !dirExists(precious) {
+		t.Fatal("an MCP tool deleted a directory outside spawn's data dir")
+	}
+}
+
+func TestRestoreRefusesATagThatIsAPath(t *testing.T) {
+	isolate(t)
+	if err := os.MkdirAll(rootfsDir("victim"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := restore("victim", "../../victim"); err == nil {
+		t.Error("restore accepted a path as a snapshot tag")
+	}
+}

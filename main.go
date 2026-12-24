@@ -43,6 +43,17 @@ var baseTools = []string{"bashInteractive", "coreutils", "cacert", "nix", "iana-
 // Attr names reach a nix expression and a container name, so they are a trust boundary.
 var attrRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.+-]*$`)
 
+// validEnvName guards every command that turns a name it was GIVEN into a path. Parse
+// checks the name in a manifest, but `spawn rm <name>` and the MCP tools take one from
+// the command line or from an agent, and envDir() joins it under the data dir as-is:
+// `spawn rm ../../..` once deleted whatever that resolved to, and reported success.
+func validEnvName(name string) error {
+	if !attrRe.MatchString(name) {
+		return fmt.Errorf("%q is not an env name (letters, digits and _ . + - only)", name)
+	}
+	return nil
+}
+
 //go:embed profiles/*.toml
 var profileFS embed.FS
 

@@ -280,6 +280,9 @@ func mcpManifestPath(env string) string { return "/tmp/spawn-mcp-" + env + ".tom
 // container before swapping the filesystem, so without this the next exec reported
 // "no environment named ..." and the agent had no way to recover.
 func ensureUp(env string) error {
+	if err := validEnvName(env); err != nil {
+		return err
+	}
 	if inspect(env, "{{.Id}}") != "" {
 		return nil
 	}

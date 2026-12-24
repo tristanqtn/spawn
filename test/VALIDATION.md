@@ -178,6 +178,16 @@ matters is the permissive one: a path nobody anticipated must come back `engine`
 | `TestAnUnrecognisedPathNeedsAMaintainer` | `go.mod`, a template, a nested or escaping path: all engine, all named in the report |
 | `TestTheWorkflowsMatchTheClassification` | the yaml conditions name every kind, call `__changed` rather than reimplementing it, and classify from the base checkout |
 
+## Hardening
+
+Each of these was reproduced against the real binary before it was fixed; the test's
+comment says what the reproduction did.
+
+| Test | Asserts |
+|---|---|
+| `TestEnvCommandsRefuseANameThatIsAPath` | `rm`, `stop`, `diff`, `snapshot`, `restore`, `fork`, `export` and the MCP tools refuse `../..` as an env name, and delete nothing |
+| `TestRestoreRefusesATagThatIsAPath` | a snapshot tag cannot climb out of the env's snapshots |
+
 ## Scripted suites
 
 These need a second environment or a live agent loop, so they are scripts rather than
