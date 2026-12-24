@@ -4,8 +4,10 @@ name = "ad-lab"
 profiles = ["general", "active-directory"]
 tools = ["masscan", "seclists"]
 
-# nmap -sS and ping need raw sockets; a tunnel needs NET_ADMIN and the tun device.
-caps = ["NET_ADMIN", "NET_RAW"]
+# nmap -sS and ping need raw sockets. The tunnel's NET_ADMIN and tun device are
+# added by spawn for the VPN client alone -- granting NET_ADMIN here would let
+# anything in the env remove the kill switch.
+caps = ["NET_RAW"]
 devices = ["/dev/net/tun"]
 
 # Loot and tool config outlive `spawn rm`, so a tool upgrade costs nothing.

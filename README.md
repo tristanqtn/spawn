@@ -438,8 +438,16 @@ allow  = ["10.10.0.0/16", "udp:53"]
 ```
 
 Declaring `[vpn]` is enough: spawn adds openvpn or wireguard-tools, nftables and
-iproute2, plus `NET_ADMIN`, `NET_RAW` and `/dev/net/tun`, and turns the kill switch on.
+iproute2, plus `NET_RAW` and `/dev/net/tun`, and turns the kill switch on.
 `spawn check` prints the effective privileges, so nothing is hidden.
+
+**The env never holds `NET_ADMIN`.** The policy lives in the env's own network
+namespace, so a container with `NET_ADMIN` can simply remove it: `nft flush ruleset`
+from an `egress = "deny"` env, and curl reached the internet. spawn applies the policy
+and starts the VPN client through a privileged exec, so only those processes hold the
+capability. Declaring `NET_ADMIN` in `caps` yourself gives it back to everything in the
+env, and `spawn check` and `spawn up` warn that the policy can then be undone. If network
+setup fails, the env is stopped rather than left running without its policy.
 
 **The ordering is the safety property.** The default-drop ruleset is installed *before*
 the VPN client starts, because a kill switch applied afterwards leaks for the length of

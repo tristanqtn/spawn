@@ -191,6 +191,7 @@ comment says what the reproduction did.
 | `TestSeedingNeverWritesThroughALinkTheEnvPlanted` | a symlink the env plants over `/etc/shells` or a config dir is replaced, never written through to the host |
 | `TestImportNeverWritesThroughALinkInTheArchive` | an archive's symlink, absolute or climbing, cannot steer a later member's write outside the stage |
 | `TestHostReachListsEverythingThatTouchesTheHost` | mounts, `files.from`, secrets, a VPN config path and published ports are what stop `spawn import` before it builds |
+| `TestEgressPolicyDoesNotHandTheEnvTheKeys` | `deny` and both VPN kinds never give the container `NET_ADMIN`, so code in it cannot flush its own policy |
 
 ## Scripted suites
 

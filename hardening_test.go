@@ -184,6 +184,19 @@ func TestHostReachListsEverythingThatTouchesTheHost(t *testing.T) {
 	}
 }
 
+func TestEgressPolicyDoesNotHandTheEnvTheKeys(t *testing.T) {
+	for _, src := range []string{
+		"[network]\negress = \"deny\"\n",
+		"[vpn]\nkind = \"wireguard\"\nconfig = \"./wg.conf\"\n",
+		"[vpn]\nkind = \"openvpn\"\nconfig = \"./x.ovpn\"\n",
+	} {
+		m := mustParse(t, "schema = 1\nname = \"x\"\ntools = [\"nmap\"]\n"+src)
+		if contains(m.Caps, "NET_ADMIN") {
+			t.Errorf("%q gives the env NET_ADMIN, so code inside can flush its own policy", src)
+		}
+	}
+}
+
 func TestGeneratedManifestsLiveInTheUsersOwnDataDir(t *testing.T) {
 	isolate(t)
 	for _, p := range []string{mcpManifestPath("probe"), smokeManifestPath("probe")} {

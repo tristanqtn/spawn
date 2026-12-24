@@ -586,6 +586,9 @@ func main() {
 				fmt.Println(ui.paint(ui.yellow, "note"), n)
 			}
 		}
+		if why := m.policyUndoneBy(); why != "" {
+			fmt.Println(ui.paint(ui.yellow, "warning"), why)
+		}
 		fmt.Println(ui.paint(ui.green, "evaluates; nothing was downloaded"))
 	case "up":
 		if err := requireDeps(depNix, depPodman); err != nil {

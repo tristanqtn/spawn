@@ -45,18 +45,38 @@ func (m *Manifest) networkPackages() []string {
 	return ps
 }
 
-// networkCaps are the privileges the policy and the tunnel need. Spawn adds them
-// because it knows they are required, and `spawn check` prints the effective set so
-// the privilege surface stays visible rather than hidden.
+// networkCaps are the privileges the env itself holds because of [network] and [vpn].
+// `spawn check` prints the effective set so the privilege surface stays visible.
+//
+// NET_ADMIN is deliberately NOT one of them. The policy is enforced inside the env's
+// own network namespace, so a container holding NET_ADMIN lets anything running in it
+// undo the policy: `nft flush ruleset` from an egress = deny env, and curl reached
+// the internet. The policy and the VPN client are started by bringUpNetwork through a
+// privileged exec instead, so only those processes ever hold it.
 func (m *Manifest) networkCaps() (caps []string, devices []string) {
 	if m.effectiveEgress() != egressAllow {
-		caps = append(caps, "NET_ADMIN", "NET_RAW")
+		caps = append(caps, "NET_RAW")
 	}
 	if m.VPN.declared() {
-		caps = append(caps, "NET_ADMIN")
 		devices = append(devices, "/dev/net/tun")
 	}
 	return caps, devices
+}
+
+// policyUndoneBy reports why the egress policy cannot hold, or "" if it can: a
+// manifest that grants NET_ADMIN itself hands the env what it needs to remove it.
+func (m *Manifest) policyUndoneBy() string {
+	if m.effectiveEgress() == egressAllow {
+		return ""
+	}
+	for _, c := range m.Caps {
+		if c == "NET_ADMIN" || c == "ALL" {
+			return "caps grants " + c + ", so anything in the env can remove its own egress policy " +
+				"(nft flush ruleset). spawn applies the policy and the VPN itself; drop " + c +
+				" unless you mean to give that away"
+		}
+	}
+	return ""
 }
 
 // vpnConfigBody returns the VPN configuration text. A secret handle is read from the
@@ -278,12 +298,16 @@ func (m *Manifest) seedNetwork(prof, manifestDir string) error {
 	return nil
 }
 
-// bringUpNetwork runs the connect script inside the env.
+// bringUpNetwork runs the connect script inside the env. --privileged gives THIS exec,
+// and the VPN daemon it starts, the NET_ADMIN the container itself never holds; a
+// process with fewer capabilities cannot ptrace it to borrow them. The script was
+// rewritten by seedNetwork while the env was stopped, so nothing in the env has had a
+// chance to edit what runs here.
 func (m *Manifest) bringUpNetwork(prof string) error {
 	if m.effectiveEgress() == egressAllow && !m.VPN.declared() {
 		return nil
 	}
-	out, err := podmanOut("exec", "-e", "PATH="+prof+"/bin", cname(m.Name),
+	out, err := podmanOut("exec", "--privileged", "-e", "PATH="+prof+"/bin", cname(m.Name),
 		prof+"/bin/bash", netUpScript)
 	if out != "" {
 		fmt.Fprintln(os.Stderr, indentLines(out))
@@ -292,6 +316,14 @@ func (m *Manifest) bringUpNetwork(prof string) error {
 		return fmt.Errorf("network setup failed: %w", err)
 	}
 	return nil
+}
+
+// policyInstalled reports whether spawn's ruleset is loaded in the env. Reading it
+// needs NET_ADMIN too, so this is a privileged exec like the one that loaded it.
+func policyInstalled(env, prof string) bool {
+	_, err := podmanOut("exec", "--privileged", "-e", "PATH="+prof+"/bin", cname(env),
+		prof+"/bin/nft", "list", "table", "inet", "spawn")
+	return err == nil
 }
 
 func indentLines(s string) string {

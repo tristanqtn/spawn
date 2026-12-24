@@ -321,7 +321,8 @@ type auditEntry struct {
 // It reads the nftables set rather than a log file, because a rootless env cannot
 // read the kernel log where `nft log` would write.
 func auditEgress(env, prof string) ([]auditEntry, error) {
-	out, err := podmanOut("exec", "-e", "PATH="+prof+"/bin", cname(env),
+	// Privileged: reading a ruleset needs NET_ADMIN, which the env itself never holds.
+	out, err := podmanOut("exec", "--privileged", "-e", "PATH="+prof+"/bin", cname(env),
 		prof+"/bin/nft", "-j", "list", "set", "inet", "spawn", "blocked")
 	if err != nil {
 		return nil, fmt.Errorf("no policy in env %q, so there is nothing to audit", env)

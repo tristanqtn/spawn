@@ -174,6 +174,9 @@ func up(m *Manifest, manifestPath string, cmd []string) error {
 	if err := m.validateHostPaths(filepath.Dir(manifestPath)); err != nil {
 		return err
 	}
+	if why := m.policyUndoneBy(); why != "" {
+		fmt.Fprintln(os.Stderr, "spawn: warning:", why)
+	}
 	// Fail here rather than let podman fail with an unreadable conmon error.
 	if fstype, why := checkRootfsFS(); why != "" {
 		return fmt.Errorf("the env directory %s is on %s (%s), which cannot hold a container rootfs. "+
@@ -234,7 +237,17 @@ func up(m *Manifest, manifestPath string, cmd []string) error {
 		// Policy and tunnel before any user hook, so a hook cannot be the thing
 		// that leaks.
 		if err := m.bringUpNetwork(prof); err != nil {
-			return err
+			// A tunnel that did not come up leaves the policy in force -- a sealed env,
+			// kept so it can be debugged. A policy that did not load leaves nothing,
+			// and the next `up` found the env running and went straight to the shell:
+			// fail closed instead.
+			if m.effectiveEgress() == egressAllow || policyInstalled(m.Name, prof) {
+				return err
+			}
+			if _, kerr := podmanOut("kill", cname(m.Name)); kerr != nil {
+				return fmt.Errorf("%w; and the env could not be stopped, so it is running WITHOUT its policy: %v", err, kerr)
+			}
+			return fmt.Errorf("%w; the env was stopped rather than left running without its policy", err)
 		}
 		if err := postStart(m, prof); err != nil {
 			return err

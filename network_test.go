@@ -71,8 +71,9 @@ func TestNetworkAddsItsPackagesAndPrivileges(t *testing.T) {
 			t.Errorf("a wireguard VPN did not pull in %s", want)
 		}
 	}
-	if !contains(m.Caps, "NET_ADMIN") || !contains(m.Caps, "NET_RAW") {
-		t.Errorf("caps = %v, want NET_ADMIN and NET_RAW", m.Caps)
+	// NET_RAW yes; NET_ADMIN never -- see TestEgressPolicyDoesNotHandTheEnvTheKeys.
+	if contains(m.Caps, "NET_ADMIN") || !contains(m.Caps, "NET_RAW") {
+		t.Errorf("caps = %v, want NET_RAW and not NET_ADMIN", m.Caps)
 	}
 	if !contains(m.Devices, "/dev/net/tun") {
 		t.Errorf("devices = %v, want /dev/net/tun", m.Devices)

@@ -100,7 +100,10 @@ EOF
 spawn rm dpwg >/dev/null 2>&1
 spawn up wgcli.toml true >/dev/null 2>&1
 sleep 3
-hs=$(spawn up dpwg bash -c 'wg show wg0 latest-handshakes' 2>/dev/null | tr -d '\r')
+# Privileged: reading WireGuard state needs NET_ADMIN, which the env itself never
+# holds -- that is what stops code in it from tearing down its own kill switch.
+WP=$(podman inspect -f '{{index .Config.Labels "spawn.profile"}}' spawn-dpwg)
+hs=$(podman exec --privileged spawn-dpwg "$WP/bin/wg" show wg0 latest-handshakes 2>/dev/null | tr -d '\r')
 case "$hs" in *"	0"|"") bad "WireGuard: no handshake ($hs)" ;; *) ok "WireGuard: handshake completed" ;; esac
 got=$(spawn up dpwg bash -c 'timeout 6 socat -T4 - TCP:10.55.0.1:5556 2>/dev/null | head -1' 2>/dev/null | tr -d '\r')
 [ "$got" = DATAPATH-OK ] && ok "WireGuard: payload crossed the tunnel" || bad "WireGuard: got '$got'"
