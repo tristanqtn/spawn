@@ -1,0 +1,61 @@
+name: release
+
+# Push a tag, get a release:
+#
+#   git tag -s v0.1.0 -m "spawn 0.1.0" && git push origin v0.1.0
+#
+# What ships is decided by .goreleaser.yaml, not here: linux amd64/arm64 archives
+# (binary, completions, examples, docs), .deb and .rpm packages, and SHA256SUMS. A tag
+# with a suffix (v0.2.0-rc.1) becomes a pre-release.
+#
+# The tag must point at a commit already on main, so a release is always something CI
+# has seen go green on the protected branch -- never a commit that only exists on a tag.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write      # create the release and upload its assets
+      id-token: write      # sign the provenance attestation
+      attestations: write  # store it
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the changelog is built from the history since the last tag
+      - name: the tag is on main
+        run: |
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || {
+            echo "::error::$GITHUB_REF_NAME points at a commit that is not on main"
+            exit 1
+          }
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+      - run: go test -short ./...
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          distribution: goreleaser
+          version: "~> v2.20"
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # Anyone can then check that an asset was built here, from this commit:
+      #   gh attestation verify spawn_0.1.0_linux_amd64.tar.gz --repo tristanqtn/spawn
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist/*.tar.gz
+            dist/*.deb
+            dist/*.rpm
+            dist/SHA256SUMS
