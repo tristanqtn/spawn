@@ -122,6 +122,18 @@ An `engine` pull request gets a human. I am one person and I make no promise abo
 fast. If your change is a tool addition *plus* an engine change, split it: the tools
 half merges today.
 
+**What the pipeline needs from the repository.** Three settings, none of which live in
+a file, so a fork has to set them again:
+
+- `main` protected with every `ci` job as a required check (`build`, `classify`,
+  `suites`, `engagement`, `services` and each `smoke (<suite>)`). Without it,
+  `gh pr merge --auto` has nothing to wait for and merges at once.
+- *Allow auto-merge* on, under Settings → General.
+- `pull_request_target` allowed for `.github/workflows/auto-merge.yml` by an Actions
+  policy (Settings → Actions → Policies). GitHub blocks that event on public
+  repositories by default, and the workflow then ends in `startup_failure` without a
+  single job running.
+
 ## What CI does to your pull request
 
 - **`build`** — `gofmt`, `go vet`, `go test -short`, cross-compile to
