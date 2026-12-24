@@ -21,6 +21,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -180,7 +181,7 @@ func smokeManifest(profile, env string) (*Manifest, string, error) {
 		return nil, "", err
 	}
 	path := smokeManifestPath(env)
-	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+	if err := writeOwnManifest(path, body); err != nil {
 		return nil, "", err
 	}
 	return m, path, nil
@@ -197,7 +198,9 @@ func firstLine(s string) string {
 // smokeManifestPath keeps a smoke run's manifest beside the MCP server's, for the same
 // reason: `up` records the path on the container, so it has to be a real file that
 // survives the call.
-func smokeManifestPath(env string) string { return "/tmp/spawn-smoke-" + env + ".toml" }
+func smokeManifestPath(env string) string {
+	return filepath.Join(manifestsDir(), "smoke-"+env+".toml")
+}
 
 // profileNote returns a suite's note, resolving includes so a composed suite inherits
 // what its parts require. Deduplicated and prefixed, because "pentest" inherits three.

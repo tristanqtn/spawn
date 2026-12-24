@@ -187,6 +187,7 @@ comment says what the reproduction did.
 |---|---|
 | `TestEnvCommandsRefuseANameThatIsAPath` | `rm`, `stop`, `diff`, `snapshot`, `restore`, `fork`, `export` and the MCP tools refuse `../..` as an env name, and delete nothing |
 | `TestRestoreRefusesATagThatIsAPath` | a snapshot tag cannot climb out of the env's snapshots |
+| `TestGeneratedManifestsLiveInTheUsersOwnDataDir` | MCP and smoke manifests are written under the user's data dir (0700), never shared `/tmp` |
 
 ## Scripted suites
 

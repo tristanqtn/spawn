@@ -7,6 +7,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -72,5 +73,14 @@ func TestRestoreRefusesATagThatIsAPath(t *testing.T) {
 	}
 	if err := restore("victim", "../../victim"); err == nil {
 		t.Error("restore accepted a path as a snapshot tag")
+	}
+}
+
+func TestGeneratedManifestsLiveInTheUsersOwnDataDir(t *testing.T) {
+	isolate(t)
+	for _, p := range []string{mcpManifestPath("probe"), smokeManifestPath("probe")} {
+		if !strings.HasPrefix(p, dataDir()+string(os.PathSeparator)) {
+			t.Errorf("%s is outside the user's data dir", p)
+		}
 	}
 }

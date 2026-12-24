@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -274,7 +275,24 @@ func agentManifestText(a toolArgs) string {
 
 // mcpManifestPath is where spawn_create records an agent env's manifest, so the
 // server can bring the env back without asking the agent to describe it again.
-func mcpManifestPath(env string) string { return "/tmp/spawn-mcp-" + env + ".toml" }
+//
+// Never /tmp: it is shared with every local user, so a manifest planted at a
+// predictable path there -- mounts, hooks and all -- was built as this user the next
+// time an agent ran spawn_exec, and os.WriteFile follows a planted symlink too.
+func mcpManifestPath(env string) string {
+	return filepath.Join(manifestsDir(), "mcp-"+env+".toml")
+}
+
+// manifestsDir holds the manifests spawn writes for itself. Private to the user.
+func manifestsDir() string { return filepath.Join(dataDir(), "manifests") }
+
+// writeOwnManifest records a generated manifest where only this user can reach it.
+func writeOwnManifest(path, body string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(path, []byte(body), 0o600)
+}
 
 // ensureUp restarts an env whose container is gone. restore deliberately removes the
 // container before swapping the filesystem, so without this the next exec reported
@@ -314,7 +332,7 @@ func callTool(name string, raw json.RawMessage) (string, bool) {
 		path := mcpManifestPath(m.Name)
 		// Write the manifest out, not just name it: ensureUp reads this back to
 		// restart the env after a restore, and the container records the path.
-		if err := os.WriteFile(path, []byte(agentManifestText(a)), 0o600); err != nil {
+		if err := writeOwnManifest(path, agentManifestText(a)); err != nil {
 			return "could not record the manifest: " + err.Error(), true
 		}
 		if err := up(m, path, []string{"true"}); err != nil {
@@ -416,6 +434,7 @@ func callTool(name string, raw json.RawMessage) (string, bool) {
 		if err := rm(a.Name, true); err != nil {
 			return err.Error(), true
 		}
+		os.Remove(mcpManifestPath(a.Name))
 		return fmt.Sprintf("environment %q and its filesystem are gone", a.Name), false
 	}
 	return "unknown tool " + name, true
