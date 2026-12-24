@@ -49,21 +49,25 @@ func TestFileModeDefaultsAndParses(t *testing.T) {
 }
 
 func TestWriteIfChanged(t *testing.T) {
-	dst := filepath.Join(t.TempDir(), "f")
-	wrote, err := writeIfChanged(dst, []byte("a"), 0o644)
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	w := func(content string, mode os.FileMode) (bool, error) {
+		return writeIfChanged("x", "/etc/f", []byte(content), mode)
+	}
+	dst := filepath.Join(rootfsDir("x"), "etc", "f")
+	wrote, err := w("a", 0o644)
 	if err != nil || !wrote {
 		t.Fatalf("first write: %v %v", wrote, err)
 	}
 	// Identical content must not be rewritten: it keeps timestamps stable and stops
 	// spawn claiming it seeded something when it did not.
-	if wrote, _ := writeIfChanged(dst, []byte("a"), 0o644); wrote {
+	if wrote, _ := w("a", 0o644); wrote {
 		t.Error("rewrote an identical file")
 	}
-	if wrote, _ := writeIfChanged(dst, []byte("b"), 0o644); !wrote {
+	if wrote, _ := w("b", 0o644); !wrote {
 		t.Error("did not write changed content")
 	}
 	// A mode change alone still counts, or a tightened mode would never be applied.
-	if wrote, _ := writeIfChanged(dst, []byte("b"), 0o600); !wrote {
+	if wrote, _ := w("b", 0o600); !wrote {
 		t.Error("did not apply a changed mode")
 	}
 	if fi, err := os.Stat(dst); err != nil || fi.Mode().Perm() != 0o600 {
@@ -86,7 +90,15 @@ func TestCopyTreeKeepsExecutableBitAndSkipsSymlinks(t *testing.T) {
 	// the env; copying one would create a dangling link.
 	_ = os.Symlink("/nonexistent/on/the/host", filepath.Join(src, "link"))
 
-	if _, err := copyTree(src, dst, 0o644); err != nil {
+	if err := os.MkdirAll(dst, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	r, err := os.OpenRoot(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	if _, err := copyTree(src, r, ".", 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if fi, err := os.Stat(filepath.Join(dst, "sub", "hook.sh")); err != nil {

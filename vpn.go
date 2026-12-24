@@ -239,11 +239,6 @@ func (m *Manifest) seedNetwork(prof, manifestDir string) error {
 	if m.effectiveEgress() == egressAllow && !m.VPN.declared() {
 		return nil
 	}
-	dir := envRootfsPath(m.Name, netDir)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-
 	var eps []endpoint
 	if m.VPN.declared() {
 		body, err := m.vpnConfigBody(manifestDir)
@@ -255,7 +250,7 @@ func (m *Manifest) seedNetwork(prof, manifestDir string) error {
 			return err
 		}
 		// A VPN config carries keys, so it is never world-readable.
-		if _, err := writeIfChanged(envRootfsPath(m.Name, vpnConfFile), body, 0o600); err != nil {
+		if _, err := writeIfChanged(m.Name, vpnConfFile, body, 0o600); err != nil {
 			return err
 		}
 		if len(m.VPN.DNS) > 0 {
@@ -266,18 +261,18 @@ func (m *Manifest) seedNetwork(prof, manifestDir string) error {
 			for _, d := range m.VPN.DNS {
 				fmt.Fprintf(&rc, "nameserver %s\n", d)
 			}
-			if _, err := writeIfChanged(envRootfsPath(m.Name, "/etc/resolv.conf"), []byte(rc.String()), 0o644); err != nil {
+			if _, err := writeIfChanged(m.Name, "/etc/resolv.conf", []byte(rc.String()), 0o644); err != nil {
 				return err
 			}
 		}
 	}
 
 	if rs := m.nftRuleset(eps); rs != "" {
-		if _, err := writeIfChanged(envRootfsPath(m.Name, nftFile), []byte(rs), 0o600); err != nil {
+		if _, err := writeIfChanged(m.Name, nftFile, []byte(rs), 0o600); err != nil {
 			return err
 		}
 	}
-	if _, err := writeIfChanged(envRootfsPath(m.Name, netUpScript), []byte(m.netupScript(prof)), 0o700); err != nil {
+	if _, err := writeIfChanged(m.Name, netUpScript, []byte(m.netupScript(prof)), 0o700); err != nil {
 		return err
 	}
 	return nil

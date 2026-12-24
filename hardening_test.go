@@ -76,6 +76,50 @@ func TestRestoreRefusesATagThatIsAPath(t *testing.T) {
 	}
 }
 
+func TestSeedingNeverWritesThroughALinkTheEnvPlanted(t *testing.T) {
+	d := isolate(t)
+	victim := filepath.Join(d, "victim")
+	if err := os.WriteFile(victim, []byte("precious\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	victimDir := filepath.Join(d, "victimdir")
+	if err := os.MkdirAll(victimDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	etc := filepath.Join(rootfsDir("x"), "etc")
+	if err := os.MkdirAll(etc, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(victim, filepath.Join(etc, "shells")); err != nil {
+		t.Fatal(err)
+	}
+	// And a directory link, which the intermediate-component case needs.
+	if err := os.MkdirAll(filepath.Join(rootfsDir("x"), "root"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(victimDir, filepath.Join(rootfsDir("x"), "root", ".config")); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := seedBaseEtc("x", "/bin/bash", t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(victim); string(b) != "precious\n" {
+		t.Fatalf("seeding /etc/shells wrote through the env's symlink: host file now %q", b)
+	}
+	if fi, err := os.Lstat(filepath.Join(etc, "shells")); err != nil || !fi.Mode().IsRegular() {
+		t.Errorf("/etc/shells should have been replaced with a regular file: %v", err)
+	}
+
+	_, err := writeIfChanged("x", "/root/.config/starship.toml", []byte("x"), 0o644)
+	if _, statErr := os.Stat(filepath.Join(victimDir, "starship.toml")); statErr == nil {
+		t.Fatal("a seeded file landed in a host directory through the env's symlink")
+	}
+	if err == nil {
+		t.Error("writing through a directory link out of the rootfs should fail loudly")
+	}
+}
+
 func TestGeneratedManifestsLiveInTheUsersOwnDataDir(t *testing.T) {
 	isolate(t)
 	for _, p := range []string{mcpManifestPath("probe"), smokeManifestPath("probe")} {
