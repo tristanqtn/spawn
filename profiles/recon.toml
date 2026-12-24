@@ -27,6 +27,9 @@ tools = [
 
   # watching the wire
   "tcpdump", "wireshark-cli",
+  # protocols every internal test meets: SNMP, LDAP, SSH, TLS, SMTP, NFS
+  "net-snmp", "openldap", "hping", "ssh-audit", "sslscan", "testssl", "smtp-user-enum",
+  "nfs-utils",
 ]
 
 [smoke]
@@ -55,3 +58,8 @@ tools = [
 "whois" = "command -v whois"
 "wireshark-cli" = "tshark --version"
 "zmap" = "command -v zmap"
+"net-snmp" = "command -v snmpwalk"
+"openldap" = "command -v ldapsearch"
+"hping" = "command -v hping3"
+"testssl" = "command -v testssl.sh"
+"nfs-utils" = "command -v showmount"
