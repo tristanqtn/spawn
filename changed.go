@@ -63,6 +63,11 @@ func classifyChange(paths []string) (changeKind, []string, []string, error) {
 				kind = changeToolOnly
 			}
 		case dir == "pkgs/" && strings.HasSuffix(file, ".nix"):
+			// A maintained package is arbitrary nix, evaluated --impure on every
+			// user's machine at `spawn up`, outside any container: it can read host
+			// files at eval time and fetch from anywhere, and a smoke check cannot
+			// tell a backdoored hashcat from a real one. So it is engine: a human reads
+			// it, and like any engine change it smokes every suite.
 			ss, err := suitesWithTool(strings.TrimSuffix(file, ".nix"))
 			if err != nil {
 				return "", nil, nil, err
@@ -70,9 +75,8 @@ func classifyChange(paths []string) (changeKind, []string, []string, error) {
 			for _, s := range ss {
 				affected[s] = true
 			}
-			if kind != changeEngine {
-				kind = changeToolOnly
-			}
+			kind = changeEngine
+			engine = append(engine, p)
 		case strings.HasSuffix(p, ".md"):
 			// Docs alone change nothing that runs.
 		default:

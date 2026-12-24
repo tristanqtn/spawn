@@ -217,6 +217,18 @@ func TestGeneratedManifestsLiveInTheUsersOwnDataDir(t *testing.T) {
 	}
 }
 
+func TestAMaintainedPackageChangeNeedsAMaintainer(t *testing.T) {
+	for _, p := range []string{"pkgs/hashcat.nix", "pkgs/brand-new.nix"} {
+		kind, _, _, err := classifyChange([]string{p})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if kind != changeEngine {
+			t.Errorf("%s classified %q; arbitrary nix must wait for review", p, kind)
+		}
+	}
+}
+
 func TestEnvListReadsPodmanJSON(t *testing.T) {
 	out := `[{"Id":"db7e","State":"running","CreatedAt":"21 seconds ago","Created":1798106003,
 	  "Labels":{"spawn.name":"zeta","spawn.manifest":"/m/z.toml","spawn.profile":"/nix/store/x"}},

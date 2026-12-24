@@ -8,10 +8,10 @@ name: auto-merge
 #
 # pull_request_target, and nothing from the pull request is executed here: the checkout
 # is the base branch, so the binary doing the classifying is the one already reviewed.
-# The only thing that crosses from the PR is the list of changed path NAMES, passed as
-# arguments. A path containing whitespace splits into fragments that match nothing in
-# the whitelist, which classifies as `engine` -- so the failure direction is "a human
-# looks at it".
+# The only thing that crosses from the PR is the list of changed path NAMES (both names
+# of a rename), passed as arguments. A path containing whitespace splits into fragments
+# that match nothing in the whitelist, which classifies as `engine` -- so the failure
+# direction is "a human looks at it".
 on:
   pull_request_target:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -35,11 +35,26 @@ jobs:
       - id: c
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+          EXPECTED: ${{ github.event.pull_request.changed_files }}
         run: |
-          files=$(gh pr view "${{ github.event.pull_request.number }}" \
-            --json files --jq '.files[].path')
-          echo "changed:"
+          # The REST listing, paginated, with a renamed file's OLD name as well as its
+          # new one. `gh pr view --json files` stopped at 100 files, so a 101st file
+          # was never classified at all; and it gave only the new name of a rename, so
+          # renaming a test or a workflow to *.md read as a docs change.
+          files=$(gh api --paginate "repos/${{ github.repository }}/pulls/$PR/files?per_page=100" \
+            --jq '.[] | .filename, (.previous_filename // empty)')
+          listed=$(gh api --paginate "repos/${{ github.repository }}/pulls/$PR/files?per_page=100" \
+            --jq '.[].filename' | wc -l)
+          echo "changed ($listed of $EXPECTED files):"
           echo "$files"
+          # The listing API caps out at 3000 files. Fewer than GitHub counts means
+          # some file went unclassified: needs a human, not a guess.
+          if [ "$listed" -ne "$EXPECTED" ]; then
+            echo "::warning::listed $listed of $EXPECTED changed files; classifying as engine"
+            ./spawn __changed main.go >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           # Unquoted on purpose: one path per argument. A path with whitespace
           # therefore splits, matches nothing, and classifies as engine.
           # shellcheck disable=SC2086
