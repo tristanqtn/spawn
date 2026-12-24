@@ -13,6 +13,10 @@ tools = [
   "binwalk", "exiftool", "regripper", "mac-robber",
   "hashdeep", "ssdeep", "yara", "clamav",
   "wireshark-cli", "tcpdump",
+  # Windows event logs and Office macros, capability triage of a binary, unpacking
+  # firmware, and BitLocker and squashfs images
+  "chainsaw", "hayabusa", "python3Packages.oletools", "python3Packages.evtx", "capa",
+  "unblob", "dislocker", "squashfs-tools", "sqlite",
 ]
 
 [smoke]
@@ -39,3 +43,8 @@ tools = [
 "testdisk" = "command -v testdisk"
 "wireshark-cli" = "tshark --version"
 "yara" = "yara --version"
+"python3Packages.oletools" = "command -v olevba"
+"python3Packages.evtx" = "python3 -c 'from evtx import PyEvtxParser'"
+"dislocker" = "command -v dislocker-metadata"
+"squashfs-tools" = "command -v unsquashfs"
+"sqlite" = "sqlite3 --version"
