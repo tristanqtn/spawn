@@ -654,8 +654,17 @@ func main() {
 		if err != nil {
 			die(err)
 		}
+		m := load(mpath)
+		if reach := m.hostReach(); len(reach) > 0 {
+			fmt.Printf("imported as %s, but NOT built: its manifest reaches this host\n", name)
+			for _, r := range reach {
+				fmt.Println("  " + ui.paint(ui.yellow, r))
+			}
+			fmt.Printf("Read %s, and build it only if you trust it:\n  spawn up %s\n", mpath, mpath)
+			return
+		}
 		fmt.Printf("imported as %s; building it from the exported manifest\n", name)
-		if err := up(load(mpath), mpath, []string{"true"}); err != nil {
+		if err := up(m, mpath, []string{"true"}); err != nil {
 			die(err)
 		}
 		fmt.Printf("%s is ready: spawn up %s\n", name, name)

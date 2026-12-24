@@ -161,6 +161,32 @@ func insideDir(base, dir string) error {
 	return nil
 }
 
+// hostReach lists everything in a manifest that reaches outside its env: host paths
+// it mounts, copies or decrypts, and ports it publishes. An export is something people
+// pass around, so `spawn import` stops for a human before building one with any of
+// these -- a manifest that mounts ~ or copies ~/.ssh in owns whoever imports it.
+func (m *Manifest) hostReach() []string {
+	var out []string
+	for _, mt := range m.Mounts {
+		out = append(out, "mounts "+mt)
+	}
+	for _, p := range sortedFileKeys(m.Files) {
+		if f := m.Files[p].From; f != "" {
+			out = append(out, "files "+p+" copies "+f)
+		}
+	}
+	for _, n := range sortedKeys(m.Secrets) {
+		out = append(out, "secrets "+n+" reads "+m.Secrets[n])
+	}
+	if c := m.VPN.Conf; c != "" && !strings.HasPrefix(c, "secret:") {
+		out = append(out, "vpn.config reads "+c)
+	}
+	for _, p := range m.Ports {
+		out = append(out, "ports publishes "+p)
+	}
+	return out
+}
+
 // importEnv unpacks an export and returns the manifest path to build from.
 func importEnv(src, name string) (string, string, error) {
 	f, err := os.Open(src)

@@ -190,6 +190,7 @@ comment says what the reproduction did.
 | `TestGeneratedManifestsLiveInTheUsersOwnDataDir` | MCP and smoke manifests are written under the user's data dir (0700), never shared `/tmp` |
 | `TestSeedingNeverWritesThroughALinkTheEnvPlanted` | a symlink the env plants over `/etc/shells` or a config dir is replaced, never written through to the host |
 | `TestImportNeverWritesThroughALinkInTheArchive` | an archive's symlink, absolute or climbing, cannot steer a later member's write outside the stage |
+| `TestHostReachListsEverythingThatTouchesTheHost` | mounts, `files.from`, secrets, a VPN config path and published ports are what stop `spawn import` before it builds |
 
 ## Scripted suites
 

@@ -167,6 +167,23 @@ func TestImportNeverWritesThroughALinkInTheArchive(t *testing.T) {
 	}
 }
 
+func TestHostReachListsEverythingThatTouchesTheHost(t *testing.T) {
+	quiet := mustParse(t, "schema = 1\nname = \"q\"\ntools = [\"hello\"]\n[network]\negress = \"deny\"\n")
+	if r := quiet.hostReach(); len(r) != 0 {
+		t.Errorf("a self-contained manifest reported host reach: %v", r)
+	}
+	loud := mustParse(t, "schema = 1\nname = \"l\"\ntools = [\"hello\"]\n"+
+		"mounts = [\"~:/h\"]\nports = [\"8080:80\"]\n"+
+		"[files]\n\"/root/k\" = { from = \"~/.ssh/id_ed25519\" }\n"+
+		"[secrets]\ns = \"./s.txt\"\n")
+	r := strings.Join(loud.hostReach(), "\n")
+	for _, want := range []string{"~:/h", "8080:80", "~/.ssh/id_ed25519", "./s.txt"} {
+		if !strings.Contains(r, want) {
+			t.Errorf("hostReach does not mention %s:\n%s", want, r)
+		}
+	}
+}
+
 func TestGeneratedManifestsLiveInTheUsersOwnDataDir(t *testing.T) {
 	isolate(t)
 	for _, p := range []string{mcpManifestPath("probe"), smokeManifestPath("probe")} {
