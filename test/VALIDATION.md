@@ -189,6 +189,7 @@ comment says what the reproduction did.
 | `TestRestoreRefusesATagThatIsAPath` | a snapshot tag cannot climb out of the env's snapshots |
 | `TestGeneratedManifestsLiveInTheUsersOwnDataDir` | MCP and smoke manifests are written under the user's data dir (0700), never shared `/tmp` |
 | `TestSeedingNeverWritesThroughALinkTheEnvPlanted` | a symlink the env plants over `/etc/shells` or a config dir is replaced, never written through to the host |
+| `TestImportNeverWritesThroughALinkInTheArchive` | an archive's symlink, absolute or climbing, cannot steer a later member's write outside the stage |
 
 ## Scripted suites
 

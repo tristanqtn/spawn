@@ -5,6 +5,8 @@ package main
 // reproduction did, so the reason it exists does not have to be rediscovered.
 
 import (
+	"archive/tar"
+	"compress/gzip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -117,6 +119,51 @@ func TestSeedingNeverWritesThroughALinkTheEnvPlanted(t *testing.T) {
 	}
 	if err == nil {
 		t.Error("writing through a directory link out of the rootfs should fail loudly")
+	}
+}
+
+func writeTarGz(t *testing.T, entries func(tw *tar.Writer)) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "a.tar.gz")
+	f, err := os.Create(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gz := gzip.NewWriter(f)
+	tw := tar.NewWriter(gz)
+	entries(tw)
+	tw.Close()
+	gz.Close()
+	f.Close()
+	return p
+}
+
+func tarFile(tw *tar.Writer, name, body string) {
+	tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(body)), Typeflag: tar.TypeReg})
+	tw.Write([]byte(body))
+}
+
+func TestImportNeverWritesThroughALinkInTheArchive(t *testing.T) {
+	d := isolate(t)
+	victim := filepath.Join(d, "victim")
+	if err := os.MkdirAll(victim, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, linkTarget := range []string{victim, "../../../../../../../../.." + victim} {
+		arc := writeTarGz(t, func(tw *tar.Writer) {
+			tarFile(tw, exportManifest, "schema = 1\nname = \"evil\"\ntools = [\"hello\"]\n")
+			tw.WriteHeader(&tar.Header{Name: "rootfs/x", Linkname: linkTarget, Typeflag: tar.TypeSymlink})
+			tarFile(tw, "rootfs/x/pwned", "owned\n")
+			// A link created inside the linked directory is the same escape.
+			tw.WriteHeader(&tar.Header{Name: "rootfs/x/l", Linkname: "/etc/passwd", Typeflag: tar.TypeSymlink})
+			tw.WriteHeader(&tar.Header{Name: "rootfs/x/sub/", Typeflag: tar.TypeDir, Mode: 0o755})
+		})
+		importEnv(arc, "")
+		es, _ := os.ReadDir(victim)
+		if len(es) != 0 {
+			t.Fatalf("import wrote %d entr(ies) into a host directory through an archive symlink (%s)", len(es), linkTarget)
+		}
+		os.RemoveAll(envDir("evil"))
 	}
 }
 
