@@ -173,3 +173,27 @@ This is the most useful bug report the project can get, and it has its own shape
 `spawn smoke <suite>` output, plus what the tool does when you run it by hand. The
 distinction between *packaged* and *working in a container* is the whole reason the
 smoke checks exist.
+
+## Releasing
+
+A release is a signed tag on a commit that is already on `main`:
+
+```sh
+git switch main && git pull
+git tag -s v0.1.0 -m "spawn 0.1.0"
+git push origin v0.1.0
+```
+
+`release.yml` refuses a tag whose commit is not on `main`, runs the unit tests, and
+hands over to GoReleaser. What ships is defined in `.goreleaser.yaml` alone: linux
+amd64/arm64 archives (binary, completions, examples, docs), `.deb` and `.rpm` packages
+that install the completions system-wide, `SHA256SUMS`, and a build provenance
+attestation for each asset. A tag with a suffix, such as `v0.2.0-rc.1`, becomes a
+pre-release. The changelog is generated from the commits since the previous tag, which
+is one more reason to keep commit subjects readable.
+
+To see exactly what a release would contain without publishing anything:
+
+```sh
+goreleaser release --snapshot --clean   # everything lands in dist/
+```

@@ -40,12 +40,23 @@ you can read them off it.
 ## Install
 
 You need **rootless podman** and a **multi-user nix** install on Linux or WSL2. spawn
-is a single Go binary with its suites built in:
+is a single static binary with its suites built in. Take it from the
+[latest release](https://github.com/tristanqtn/spawn/releases/latest) — an archive, a
+`.deb` or an `.rpm`, for amd64 and arm64:
 
 ```sh
-go install github.com/tristanqtn/spawn@latest
+v=0.1.0 arch=amd64   # or arm64
+base=https://github.com/tristanqtn/spawn/releases/download/v$v
+curl -fsSLO "$base/spawn_${v}_linux_${arch}.tar.gz" -O "$base/SHA256SUMS"
+sha256sum -c --ignore-missing SHA256SUMS
+tar xzf "spawn_${v}_linux_${arch}.tar.gz"
+install -m 0755 "spawn_${v}_linux_${arch}/spawn" ~/.local/bin/spawn
 spawn doctor        # checks this host and says how to fix what is missing
 ```
+
+The packages also install shell completion. Every asset has a build provenance
+attestation: `gh attestation verify <file> --repo tristanqtn/spawn`. From source:
+`go install github.com/tristanqtn/spawn@latest`.
 
 On Windows, run it inside WSL2, with env directories on the Linux filesystem rather
 than `/mnt/c`. macOS is unvalidated. Details: [Internals](https://github.com/tristanqtn/spawn/wiki/Internals#windows-and-wsl2).
