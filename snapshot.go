@@ -19,6 +19,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -26,6 +27,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -49,9 +51,19 @@ func snapshotsDir(env string) string { return filepath.Join(envDir(env), "snapsh
 func rootfsDir(env string) string    { return filepath.Join(envDir(env), "rootfs") }
 
 // hashTree records every file under root, keyed by its path inside the env.
+//
+// Files are opened through an os.Root, never by path. The walk sees a regular file,
+// but a running env can swap it -- or a directory above it -- for a link to a host
+// file before the open, and a read that followed it would hash (or, in copyDir and
+// export, copy) the host file. A snapshot is agent-callable, so a race is a retry loop.
 func hashTree(root string) (map[string]fileState, error) {
 	out := map[string]fileState{}
-	err := filepath.Walk(root, func(p string, fi os.FileInfo, err error) error {
+	r, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, err
+	}
+	defer r.Close()
+	err = filepath.Walk(root, func(p string, fi os.FileInfo, err error) error {
 		if err != nil {
 			// A file that vanished mid-walk is not worth failing over; a running env
 			// is allowed to be busy.
@@ -80,9 +92,9 @@ func hashTree(root string) (map[string]fileState, error) {
 		if err != nil {
 			return err
 		}
-		h, err := hashFile(p)
+		h, err := hashFile(r, rel)
 		if err != nil {
-			if os.IsNotExist(err) || os.IsPermission(err) {
+			if os.IsNotExist(err) || os.IsPermission(err) || escaped(err) {
 				return nil
 			}
 			return err
@@ -93,8 +105,8 @@ func hashTree(root string) (map[string]fileState, error) {
 	return out, err
 }
 
-func hashFile(p string) (string, error) {
-	f, err := os.Open(p)
+func hashFile(r *os.Root, rel string) (string, error) {
+	f, err := openRegular(r, rel)
 	if err != nil {
 		return "", err
 	}
@@ -141,6 +153,9 @@ type change struct {
 
 // diffEnv compares the env's current contents against its baseline.
 func diffEnv(env string) ([]change, error) {
+	if err := validEnvName(env); err != nil {
+		return nil, err
+	}
 	bl, err := readBaseline(env)
 	if err != nil {
 		return nil, fmt.Errorf("no baseline for %q: it was created before diffs existed, "+
@@ -172,6 +187,14 @@ func diffEnv(env string) ([]change, error) {
 // copyDir copies a tree, preserving permissions. Symlinks are recreated rather than
 // followed, so an env's own links survive a fork without being flattened.
 func copyDir(src, dst string) error {
+	r, err := os.OpenRoot(src)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	defer r.Close()
 	return filepath.Walk(src, func(p string, fi os.FileInfo, err error) error {
 		if err != nil {
 			if os.IsNotExist(err) {
@@ -208,9 +231,9 @@ func copyDir(src, dst string) error {
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 			return err
 		}
-		in, err := os.Open(p)
+		in, err := openRegular(r, rel)
 		if err != nil {
-			if os.IsNotExist(err) || os.IsPermission(err) {
+			if os.IsNotExist(err) || os.IsPermission(err) || escaped(err) {
 				return nil
 			}
 			return err
@@ -226,10 +249,26 @@ func copyDir(src, dst string) error {
 	})
 }
 
+// openRegular opens a file under r for reading, refusing a symlink in its place and
+// any path that resolves outside r.
+func openRegular(r *os.Root, rel string) (*os.File, error) {
+	return r.OpenFile(rel, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+}
+
+// escaped is the error a Root gives for a path that would leave it, or a link where a
+// regular file was: something in the env moved under the walk. Skipped, like a file
+// that vanished, rather than failing a whole snapshot on it.
+func escaped(err error) bool {
+	return strings.Contains(err.Error(), "path escapes from parent") || errors.Is(err, syscall.ELOOP)
+}
+
 var snapNameRe = attrRe
 
 // snapshot copies the env's rootfs aside under a tag.
 func snapshot(env, tag string) (string, error) {
+	if err := validEnvName(env); err != nil {
+		return "", err
+	}
 	if inspect(env, "{{.Id}}") == "" && !dirExists(rootfsDir(env)) {
 		return "", fmt.Errorf("no env named %q", env)
 	}
@@ -260,6 +299,9 @@ func snapshot(env, tag string) (string, error) {
 }
 
 func listSnapshots(env string) ([]string, error) {
+	if err := validEnvName(env); err != nil {
+		return nil, err
+	}
 	es, err := os.ReadDir(snapshotsDir(env))
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -281,6 +323,13 @@ func listSnapshots(env string) ([]string, error) {
 // swapping the filesystem under a running container would leave it holding deleted
 // inodes, which is the same mistake that once made `spawn rm` destructive.
 func restore(env, tag string) error {
+	if err := validEnvName(env); err != nil {
+		return err
+	}
+	// The tag is a path component too: "../../other" restored another env's rootfs.
+	if !snapNameRe.MatchString(tag) {
+		return fmt.Errorf("snapshot tag %q is not a plain name", tag)
+	}
 	src := filepath.Join(snapshotsDir(env), tag, "rootfs")
 	if !dirExists(src) {
 		have, _ := listSnapshots(env)
@@ -312,6 +361,9 @@ func restore(env, tag string) error {
 // CRIU is unavailable on the WSL2 kernel, so a running process cannot be moved. The
 // fork starts fresh with the filesystem it inherited.
 func fork(env, newName string) error {
+	if err := validEnvName(env); err != nil {
+		return err
+	}
 	if !attrRe.MatchString(newName) {
 		return fmt.Errorf("env name %q is not [A-Za-z0-9_.+-]", newName)
 	}

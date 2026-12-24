@@ -12,7 +12,11 @@ package main
 // involvement, and it works whether or not the env is running.
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -87,12 +91,90 @@ func (m *Manifest) shadowedBy(path string) string {
 	return ""
 }
 
-// envRootfsPath maps a path inside the env to its real location on the host. This
-// works because --rootfs is a plain directory, which is what makes seeding files as
-// cheap as copying them.
-func envRootfsPath(name, inside string) string {
-	rel := strings.TrimPrefix(filepath.ToSlash(filepath.Clean(inside)), "/")
-	return filepath.Join(envDir(name), "rootfs", filepath.FromSlash(rel))
+// insideRel turns a path inside the env into one relative to its rootfs.
+func insideRel(inside string) string {
+	rel := strings.TrimPrefix(filepath.ToSlash(filepath.Clean("/"+inside)), "/")
+	if rel == "" {
+		return "."
+	}
+	return filepath.FromSlash(rel)
+}
+
+// Every host-side write into an env's rootfs goes through an os.Root.
+//
+// The rootfs is a plain host directory, which is what makes seeding cheap -- and it is
+// also writable by everything running in the env, as root mapped to this user. Code in
+// the env replaced /etc/shells with a symlink to a host file, and the next `spawn up`
+// wrote the login shell over that host file: the sandbox could damage anything the
+// user can write. os.Root resolves every path with openat and refuses one that leaves
+// the directory, so a link planted in the env can at most point somewhere else in the
+// env, and the check cannot race the env swapping a directory for a link mid-write.
+
+// rootMkdirAll is MkdirAll inside a Root. os.Root grows its own in Go 1.25.
+func rootMkdirAll(r *os.Root, rel string) error {
+	rel = filepath.Clean(rel)
+	if rel == "." {
+		return nil
+	}
+	cur := ""
+	for _, part := range strings.Split(filepath.ToSlash(rel), "/") {
+		cur = filepath.Join(cur, part)
+		if err := r.Mkdir(cur, 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
+			return err
+		}
+	}
+	return nil
+}
+
+// rootCreate opens rel for writing, truncated, creating its parents. A symlink sitting
+// where spawn's own file belongs is something the env put there: it is removed rather
+// than followed, so the file spawn writes is a real file again.
+func rootCreate(r *os.Root, rel string, mode os.FileMode) (*os.File, error) {
+	if err := rootMkdirAll(r, filepath.Dir(rel)); err != nil {
+		return nil, err
+	}
+	if fi, err := r.Lstat(rel); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+		if err := r.Remove(rel); err != nil {
+			return nil, err
+		}
+	}
+	return r.OpenFile(rel, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode)
+}
+
+// rootWriteIfChanged writes content unless the file already holds exactly it with
+// this mode, so timestamps stay stable and the "seeded N files" line only appears
+// when something actually changed.
+func rootWriteIfChanged(r *os.Root, rel string, content []byte, mode os.FileMode) (bool, error) {
+	if fi, err := r.Lstat(rel); err == nil && fi.Mode().IsRegular() && fi.Mode().Perm() == mode.Perm() {
+		if f, err := r.Open(rel); err == nil {
+			old, rerr := io.ReadAll(f)
+			f.Close()
+			if rerr == nil && bytes.Equal(old, content) {
+				return false, nil
+			}
+		}
+	}
+	f, err := rootCreate(r, rel, mode)
+	if err != nil {
+		return false, err
+	}
+	_, werr := f.Write(content)
+	// OpenFile only applies mode when creating, so set it explicitly.
+	if err := f.Chmod(mode); werr == nil {
+		werr = err
+	}
+	if err := f.Close(); werr == nil {
+		werr = err
+	}
+	return werr == nil, werr
+}
+
+// openRootfs opens an env's rootfs as a Root, creating it if need be.
+func openRootfs(env string) (*os.Root, error) {
+	if err := os.MkdirAll(rootfsDir(env), 0o755); err != nil {
+		return nil, err
+	}
+	return os.OpenRoot(rootfsDir(env))
 }
 
 // seedBaseEtc writes the identity files glibc expects. There is no base image, so
@@ -108,10 +190,12 @@ func envRootfsPath(name, inside string) string {
 // A manifest may override any of these by declaring it in files, because the user's
 // declaration is seeded afterwards and wins.
 func seedBaseEtc(name, loginShell, prof string) error {
-	etc := filepath.Join(envDir(name), "rootfs", "etc")
-	if err := os.MkdirAll(etc, 0o755); err != nil {
+	r, err := openRootfs(name)
+	if err != nil {
 		return err
 	}
+	defer r.Close()
+	etc := "etc"
 	base := map[string]string{
 		"passwd": "root:x:0:0:root:/root:" + loginShell + "\n" +
 			"nobody:x:65534:65534:nobody:/:/sbin/nologin\n",
@@ -121,19 +205,19 @@ func seedBaseEtc(name, loginShell, prof string) error {
 		"shells":        loginShell + "\n",
 	}
 	for f, content := range base {
-		if _, err := writeIfChanged(filepath.Join(etc, f), []byte(content), 0o644); err != nil {
+		if _, err := rootWriteIfChanged(r, filepath.Join(etc, f), []byte(content), 0o644); err != nil {
 			return fmt.Errorf("seeding /etc/%s: %w", f, err)
 		}
 	}
 	// Local time. Without this an env is UTC, and a prompt that shows a clock is
 	// quietly wrong by an hour or more.
 	if tz := hostLocaltime(); tz != nil {
-		if _, err := writeIfChanged(filepath.Join(etc, "localtime"), tz, 0o644); err != nil {
+		if _, err := rootWriteIfChanged(r, filepath.Join(etc, "localtime"), tz, 0o644); err != nil {
 			return fmt.Errorf("seeding /etc/localtime: %w", err)
 		}
 	}
 	if name := hostTimezone(); name != "" {
-		if _, err := writeIfChanged(filepath.Join(etc, "timezone"), []byte(name+"\n"), 0o644); err != nil {
+		if _, err := rootWriteIfChanged(r, filepath.Join(etc, "timezone"), []byte(name+"\n"), 0o644); err != nil {
 			return fmt.Errorf("seeding /etc/timezone: %w", err)
 		}
 	}
@@ -151,7 +235,7 @@ func seedBaseEtc(name, loginShell, prof string) error {
 			// somehow lacks it still works, just without name lookups.
 			continue
 		}
-		if _, err := writeIfChanged(filepath.Join(etc, f), b, 0o644); err != nil {
+		if _, err := rootWriteIfChanged(r, filepath.Join(etc, f), b, 0o644); err != nil {
 			return fmt.Errorf("seeding /etc/%s: %w", f, err)
 		}
 	}
@@ -168,6 +252,11 @@ func (m *Manifest) seedFiles(manifestDir string) error {
 	if len(m.Files) == 0 {
 		return nil
 	}
+	r, err := openRootfs(m.Name)
+	if err != nil {
+		return err
+	}
+	defer r.Close()
 	changed := 0
 	for _, path := range sortedFileKeys(m.Files) {
 		spec := m.Files[path]
@@ -175,13 +264,10 @@ func (m *Manifest) seedFiles(manifestDir string) error {
 		if err != nil {
 			return err
 		}
-		dst := envRootfsPath(m.Name, path)
-		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-			return err
-		}
+		dst := insideRel(path)
 
 		if spec.Content != "" {
-			wrote, err := writeIfChanged(dst, []byte(spec.Content), mode)
+			wrote, err := rootWriteIfChanged(r, dst, []byte(spec.Content), mode)
 			if err != nil {
 				return fmt.Errorf("files: %q: %w", path, err)
 			}
@@ -200,7 +286,7 @@ func (m *Manifest) seedFiles(manifestDir string) error {
 			return fmt.Errorf("files: %q: %s does not exist", path, src)
 		}
 		if fi.IsDir() {
-			n, err := copyTree(src, dst, mode)
+			n, err := copyTree(src, r, dst, mode)
 			if err != nil {
 				return fmt.Errorf("files: %q: %w", path, err)
 			}
@@ -211,7 +297,7 @@ func (m *Manifest) seedFiles(manifestDir string) error {
 		if err != nil {
 			return err
 		}
-		wrote, err := writeIfChanged(dst, b, mode)
+		wrote, err := rootWriteIfChanged(r, dst, b, mode)
 		if err != nil {
 			return fmt.Errorf("files: %q: %w", path, err)
 		}
@@ -225,24 +311,20 @@ func (m *Manifest) seedFiles(manifestDir string) error {
 	return nil
 }
 
-// writeIfChanged avoids rewriting an identical file, so timestamps stay stable and
-// the "seeded N files" line only appears when something actually changed.
-func writeIfChanged(dst string, content []byte, mode os.FileMode) (bool, error) {
-	if old, err := os.ReadFile(dst); err == nil && string(old) == string(content) {
-		if fi, err := os.Stat(dst); err == nil && fi.Mode().Perm() == mode.Perm() {
-			return false, nil
-		}
-	}
-	if err := os.WriteFile(dst, content, mode); err != nil {
+// writeIfChanged writes one file at a path inside an env, through its rootfs Root.
+func writeIfChanged(env, inside string, content []byte, mode os.FileMode) (bool, error) {
+	r, err := openRootfs(env)
+	if err != nil {
 		return false, err
 	}
-	// WriteFile only applies mode when creating, so set it explicitly.
-	return true, os.Chmod(dst, mode)
+	defer r.Close()
+	return rootWriteIfChanged(r, insideRel(inside), content, mode)
 }
 
 // copyTree copies a directory recursively, for a config directory such as
-// ~/.config/nvim. Directories get the executable bit so they can be entered.
-func copyTree(src, dst string, mode os.FileMode) (int, error) {
+// ~/.config/nvim. Directories get the executable bit so they can be entered. dst is
+// relative to the Root r.
+func copyTree(src string, r *os.Root, dst string, mode os.FileMode) (int, error) {
 	changed := 0
 	err := filepath.Walk(src, func(p string, fi os.FileInfo, err error) error {
 		if err != nil {
@@ -254,7 +336,7 @@ func copyTree(src, dst string, mode os.FileMode) (int, error) {
 		}
 		target := filepath.Join(dst, rel)
 		if fi.IsDir() {
-			return os.MkdirAll(target, 0o755)
+			return rootMkdirAll(r, target)
 		}
 		if !fi.Mode().IsRegular() {
 			// Symlinks in a dotfiles tree usually point at the host's layout, which
@@ -270,7 +352,7 @@ func copyTree(src, dst string, mode os.FileMode) (int, error) {
 		if fi.Mode().Perm()&0o111 != 0 {
 			fmode = mode | 0o111
 		}
-		wrote, err := writeIfChanged(target, b, fmode)
+		wrote, err := rootWriteIfChanged(r, target, b, fmode)
 		if wrote {
 			changed++
 		}

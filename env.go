@@ -7,11 +7,13 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -174,6 +176,9 @@ func up(m *Manifest, manifestPath string, cmd []string) error {
 	if err := m.validateHostPaths(filepath.Dir(manifestPath)); err != nil {
 		return err
 	}
+	if why := m.policyUndoneBy(); why != "" {
+		fmt.Fprintln(os.Stderr, "spawn: warning:", why)
+	}
 	// Fail here rather than let podman fail with an unreadable conmon error.
 	if fstype, why := checkRootfsFS(); why != "" {
 		return fmt.Errorf("the env directory %s is on %s (%s), which cannot hold a container rootfs. "+
@@ -234,7 +239,17 @@ func up(m *Manifest, manifestPath string, cmd []string) error {
 		// Policy and tunnel before any user hook, so a hook cannot be the thing
 		// that leaks.
 		if err := m.bringUpNetwork(prof); err != nil {
-			return err
+			// A tunnel that did not come up leaves the policy in force -- a sealed env,
+			// kept so it can be debugged. A policy that did not load leaves nothing,
+			// and the next `up` found the env running and went straight to the shell:
+			// fail closed instead.
+			if m.effectiveEgress() == egressAllow || policyInstalled(m.Name, prof) {
+				return err
+			}
+			if _, kerr := podmanOut("kill", cname(m.Name)); kerr != nil {
+				return fmt.Errorf("%w; and the env could not be stopped, so it is running WITHOUT its policy: %v", err, kerr)
+			}
+			return fmt.Errorf("%w; the env was stopped rather than left running without its policy", err)
 		}
 		if err := postStart(m, prof); err != nil {
 			return err
@@ -252,23 +267,59 @@ func up(m *Manifest, manifestPath string, cmd []string) error {
 	return podmanIO(ex...)
 }
 
+// envRecord is one env as podman reports it.
+type envRecord struct{ Name, State, Age, Manifest string }
+
+// listEnvs reads spawn's containers, optionally only those in one state.
+//
+// As JSON, not a --format template: `{{index .Labels "spawn.name"}}` stopped working
+// on podman 6, where .Labels in a ps template is no longer a map, and `spawn ls`,
+// completion and spawn_list all failed with a template error. The JSON form has
+// carried Labels as an object since podman 4.
+func listEnvs(state string) ([]envRecord, error) {
+	args := []string{"ps", "-a", "--filter", "label=spawn.name", "--format", "json"}
+	if state != "" {
+		args = append(args, "--filter", "status="+state)
+	}
+	out, err := podmanOut(args...)
+	if err != nil {
+		return nil, err
+	}
+	return parseEnvList(out)
+}
+
+func parseEnvList(out string) ([]envRecord, error) {
+	if strings.TrimSpace(out) == "" {
+		return nil, nil
+	}
+	var cs []struct {
+		Labels    map[string]string
+		State     string
+		CreatedAt string
+	}
+	if err := json.Unmarshal([]byte(out), &cs); err != nil {
+		return nil, fmt.Errorf("could not read podman ps: %w", err)
+	}
+	recs := make([]envRecord, 0, len(cs))
+	for _, c := range cs {
+		recs = append(recs, envRecord{c.Labels["spawn.name"], c.State, c.CreatedAt, c.Labels["spawn.manifest"]})
+	}
+	sort.Slice(recs, func(i, j int) bool { return recs[i].Name < recs[j].Name })
+	return recs, nil
+}
+
 func ls() error {
-	out, err := podmanOut("ps", "-a", "--filter", "label=spawn.name", "--format",
-		`{{index .Labels "spawn.name"}}`+"\t"+`{{.State}}`+"\t"+`{{.RunningFor}}`+"\t"+
-			`{{index .Labels "spawn.manifest"}}`)
+	recs, err := listEnvs("")
 	if err != nil {
 		return err
 	}
-	if out == "" {
+	if len(recs) == 0 {
 		fmt.Println(ui.paint(ui.dim, "no envs yet. Write a spawn.toml and run: spawn up"))
 		return nil
 	}
 	t := newTable("NAME", "STATE", "AGE", "PERSIST", "MANIFEST")
-	for _, line := range strings.Split(out, "\n") {
-		f := strings.Split(line, "\t")
-		for len(f) < 4 {
-			f = append(f, "")
-		}
+	for _, r := range recs {
+		f := []string{r.Name, r.State, r.Age, r.Manifest}
 		state := f[1]
 		switch state {
 		case "running":
@@ -291,6 +342,9 @@ func ls() error {
 }
 
 func stop(name string) error {
+	if err := validEnvName(name); err != nil {
+		return err
+	}
 	if inspect(name, "{{.Id}}") == "" {
 		return fmt.Errorf("no env named %q", name)
 	}
@@ -306,6 +360,9 @@ func stop(name string) error {
 // Directories named in persist are KEPT unless purge is set, so rebuilding from
 // scratch costs nothing you declared you wanted to keep.
 func rm(name string, purge bool) error {
+	if err := validEnvName(name); err != nil {
+		return err
+	}
 	if inspect(name, "{{.Id}}") == "" && !dirExists(envDir(name)) && !dirExists(persistDir(name)) {
 		return fmt.Errorf("no env named %q", name)
 	}

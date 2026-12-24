@@ -20,8 +20,9 @@ profiles = ["pentest"]
 
 # nmap's -sS and masscan need raw sockets. Without NET_RAW nmap silently falls back to
 # a connect scan and -sS fails with an error that does not name the cause.
-# NET_ADMIN is here because the VPN below needs it; drop it if you remove the VPN.
-caps = ["NET_RAW", "NET_ADMIN"]
+# No NET_ADMIN: spawn starts the VPN and its kill switch with that privilege itself,
+# and an env holding it could remove its own kill switch.
+caps = ["NET_RAW"]
 devices = ["/dev/net/tun"]
 
 # Exegol's /workspace, mounted from the host so the work outlives the env entirely.

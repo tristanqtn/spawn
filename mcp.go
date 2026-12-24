@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -274,12 +275,32 @@ func agentManifestText(a toolArgs) string {
 
 // mcpManifestPath is where spawn_create records an agent env's manifest, so the
 // server can bring the env back without asking the agent to describe it again.
-func mcpManifestPath(env string) string { return "/tmp/spawn-mcp-" + env + ".toml" }
+//
+// Never /tmp: it is shared with every local user, so a manifest planted at a
+// predictable path there -- mounts, hooks and all -- was built as this user the next
+// time an agent ran spawn_exec, and os.WriteFile follows a planted symlink too.
+func mcpManifestPath(env string) string {
+	return filepath.Join(manifestsDir(), "mcp-"+env+".toml")
+}
+
+// manifestsDir holds the manifests spawn writes for itself. Private to the user.
+func manifestsDir() string { return filepath.Join(dataDir(), "manifests") }
+
+// writeOwnManifest records a generated manifest where only this user can reach it.
+func writeOwnManifest(path, body string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(path, []byte(body), 0o600)
+}
 
 // ensureUp restarts an env whose container is gone. restore deliberately removes the
 // container before swapping the filesystem, so without this the next exec reported
 // "no environment named ..." and the agent had no way to recover.
 func ensureUp(env string) error {
+	if err := validEnvName(env); err != nil {
+		return err
+	}
 	if inspect(env, "{{.Id}}") != "" {
 		return nil
 	}
@@ -311,7 +332,7 @@ func callTool(name string, raw json.RawMessage) (string, bool) {
 		path := mcpManifestPath(m.Name)
 		// Write the manifest out, not just name it: ensureUp reads this back to
 		// restart the env after a restore, and the container records the path.
-		if err := os.WriteFile(path, []byte(agentManifestText(a)), 0o600); err != nil {
+		if err := writeOwnManifest(path, agentManifestText(a)); err != nil {
 			return "could not record the manifest: " + err.Error(), true
 		}
 		if err := up(m, path, []string{"true"}); err != nil {
@@ -399,20 +420,24 @@ func callTool(name string, raw json.RawMessage) (string, bool) {
 		return fmt.Sprintf("restored %q from %q and restarted it", a.Name, a.Tag), false
 
 	case "spawn_list":
-		out, err := podmanOut("ps", "-a", "--filter", "label=spawn.name", "--format",
-			`{{index .Labels "spawn.name"}} {{.State}}`)
+		recs, err := listEnvs("")
 		if err != nil {
 			return err.Error(), true
 		}
-		if out == "" {
+		if len(recs) == 0 {
 			return "no environments exist", false
 		}
-		return out, false
+		var b strings.Builder
+		for _, r := range recs {
+			fmt.Fprintf(&b, "%s %s\n", r.Name, r.State)
+		}
+		return strings.TrimRight(b.String(), "\n"), false
 
 	case "spawn_destroy":
 		if err := rm(a.Name, true); err != nil {
 			return err.Error(), true
 		}
+		os.Remove(mcpManifestPath(a.Name))
 		return fmt.Sprintf("environment %q and its filesystem are gone", a.Name), false
 	}
 	return "unknown tool " + name, true

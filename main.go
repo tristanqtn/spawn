@@ -43,6 +43,17 @@ var baseTools = []string{"bashInteractive", "coreutils", "cacert", "nix", "iana-
 // Attr names reach a nix expression and a container name, so they are a trust boundary.
 var attrRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.+-]*$`)
 
+// validEnvName guards every command that turns a name it was GIVEN into a path. Parse
+// checks the name in a manifest, but `spawn rm <name>` and the MCP tools take one from
+// the command line or from an agent, and envDir() joins it under the data dir as-is:
+// `spawn rm ../../..` once deleted whatever that resolved to, and reported success.
+func validEnvName(name string) error {
+	if !attrRe.MatchString(name) {
+		return fmt.Errorf("%q is not an env name (letters, digits and _ . + - only)", name)
+	}
+	return nil
+}
+
 //go:embed profiles/*.toml
 var profileFS embed.FS
 
@@ -575,6 +586,9 @@ func main() {
 				fmt.Println(ui.paint(ui.yellow, "note"), n)
 			}
 		}
+		if why := m.policyUndoneBy(); why != "" {
+			fmt.Println(ui.paint(ui.yellow, "warning"), why)
+		}
 		fmt.Println(ui.paint(ui.green, "evaluates; nothing was downloaded"))
 	case "up":
 		if err := requireDeps(depNix, depPodman); err != nil {
@@ -643,8 +657,17 @@ func main() {
 		if err != nil {
 			die(err)
 		}
+		m := load(mpath)
+		if reach := m.hostReach(); len(reach) > 0 {
+			fmt.Printf("imported as %s, but NOT built: its manifest reaches this host\n", name)
+			for _, r := range reach {
+				fmt.Println("  " + ui.paint(ui.yellow, r))
+			}
+			fmt.Printf("Read %s, and build it only if you trust it:\n  spawn up %s\n", mpath, mpath)
+			return
+		}
 		fmt.Printf("imported as %s; building it from the exported manifest\n", name)
-		if err := up(load(mpath), mpath, []string{"true"}); err != nil {
+		if err := up(m, mpath, []string{"true"}); err != nil {
 			die(err)
 		}
 		fmt.Printf("%s is ready: spawn up %s\n", name, name)

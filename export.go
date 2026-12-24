@@ -27,6 +27,9 @@ const exportMeta = "spawn-export.toml"
 
 // exportEnv writes the env to a .tar.gz.
 func exportEnv(env, dst string) (int64, error) {
+	if err := validEnvName(env); err != nil {
+		return 0, err
+	}
 	if !dirExists(rootfsDir(env)) {
 		return 0, fmt.Errorf("no env named %q", env)
 	}
@@ -63,8 +66,14 @@ func exportEnv(env, dst string) (int64, error) {
 		return 0, err
 	}
 
-	// The rootfs, which is only what the env itself wrote.
+	// The rootfs, which is only what the env itself wrote. Read through a Root, for the
+	// reason hashTree gives: a running env can swap a file for a link mid-walk.
 	root := rootfsDir(env)
+	rr, err := os.OpenRoot(root)
+	if err != nil {
+		return 0, err
+	}
+	defer rr.Close()
 	err = filepath.Walk(root, func(p string, fi os.FileInfo, err error) error {
 		if err != nil {
 			if os.IsNotExist(err) || os.IsPermission(err) {
@@ -90,11 +99,16 @@ func exportEnv(env, dst string) (int64, error) {
 			// Sockets and devices cannot travel and are not state worth keeping.
 			return nil
 		}
-		b, err := os.ReadFile(p)
+		in, err := openRegular(rr, rel)
 		if err != nil {
-			if os.IsNotExist(err) || os.IsPermission(err) {
+			if os.IsNotExist(err) || os.IsPermission(err) || escaped(err) {
 				return nil
 			}
+			return err
+		}
+		b, err := io.ReadAll(in)
+		in.Close()
+		if err != nil {
 			return err
 		}
 		if err := tw.WriteHeader(&tar.Header{
@@ -141,6 +155,49 @@ func safeJoin(dir, name string) (string, error) {
 	return target, nil
 }
 
+// insideDir reports an error unless dir, with every symlink resolved, is dir itself
+// or below base.
+func insideDir(base, dir string) error {
+	realBase, err := filepath.EvalSymlinks(base)
+	if err != nil {
+		return err
+	}
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return err
+	}
+	if real != realBase && !strings.HasPrefix(real, realBase+string(os.PathSeparator)) {
+		return fmt.Errorf("%s resolves outside the archive, to %s", dir, real)
+	}
+	return nil
+}
+
+// hostReach lists everything in a manifest that reaches outside its env: host paths
+// it mounts, copies or decrypts, and ports it publishes. An export is something people
+// pass around, so `spawn import` stops for a human before building one with any of
+// these -- a manifest that mounts ~ or copies ~/.ssh in owns whoever imports it.
+func (m *Manifest) hostReach() []string {
+	var out []string
+	for _, mt := range m.Mounts {
+		out = append(out, "mounts "+mt)
+	}
+	for _, p := range sortedFileKeys(m.Files) {
+		if f := m.Files[p].From; f != "" {
+			out = append(out, "files "+p+" copies "+f)
+		}
+	}
+	for _, n := range sortedKeys(m.Secrets) {
+		out = append(out, "secrets "+n+" reads "+m.Secrets[n])
+	}
+	if c := m.VPN.Conf; c != "" && !strings.HasPrefix(c, "secret:") {
+		out = append(out, "vpn.config reads "+c)
+	}
+	for _, p := range m.Ports {
+		out = append(out, "ports publishes "+p)
+	}
+	return out
+}
+
 // importEnv unpacks an export and returns the manifest path to build from.
 func importEnv(src, name string) (string, string, error) {
 	f, err := os.Open(src)
@@ -161,6 +218,15 @@ func importEnv(src, name string) (string, string, error) {
 		return "", "", err
 	}
 	defer os.RemoveAll(stage)
+	// Every member is written through a Root on the stage. Checking member NAMES is
+	// not enough: an archive held the link rootfs/x -> <host dir> and then the file
+	// rootfs/x/pwned, both names passed, and OpenFile followed the link and wrote the
+	// file on the host.
+	root, err := os.OpenRoot(stage)
+	if err != nil {
+		return "", "", err
+	}
+	defer root.Close()
 
 	var manifestBody, metaBody []byte
 	tr := tar.NewReader(gz)
@@ -188,30 +254,35 @@ func importEnv(src, name string) (string, string, error) {
 		if err != nil {
 			return "", "", err
 		}
+		rel, err := filepath.Rel(stage, target)
+		if err != nil {
+			return "", "", err
+		}
 		switch h.Typeflag {
 		case tar.TypeDir:
-			if err := os.MkdirAll(target, os.FileMode(h.Mode).Perm()|0o700); err != nil {
-				return "", "", err
+			if err := rootMkdirAll(root, rel); err != nil {
+				return "", "", fmt.Errorf("archive member %q: %w", h.Name, err)
 			}
 		case tar.TypeSymlink:
-			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-				return "", "", err
+			if err := rootMkdirAll(root, filepath.Dir(rel)); err != nil {
+				return "", "", fmt.Errorf("archive member %q: %w", h.Name, err)
 			}
-			// A symlink is recreated as-is and deliberately not resolved. It cannot
-			// be an escape: inside the env the rootfs IS /, so a relative climb
-			// lands back inside the container, and on the host spawn never follows
-			// one -- copyDir recreates links and hashTree skips non-regular files.
-			os.Remove(target)
+			// The link itself is recreated as-is and not resolved: inside the env the
+			// rootfs IS /, so where it points only matters there. Where it is CREATED
+			// matters here, and os.Root cannot make links before Go 1.25 -- so check
+			// that its directory, resolved, is still inside the stage. Nothing else
+			// writes to the stage, so the answer cannot change before the Symlink.
+			if err := insideDir(stage, filepath.Dir(target)); err != nil {
+				return "", "", fmt.Errorf("archive member %q: %w", h.Name, err)
+			}
+			root.Remove(rel)
 			if err := os.Symlink(h.Linkname, target); err != nil {
 				return "", "", err
 			}
 		case tar.TypeReg:
-			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-				return "", "", err
-			}
-			out, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, os.FileMode(h.Mode).Perm())
+			out, err := rootCreate(root, rel, os.FileMode(h.Mode).Perm())
 			if err != nil {
-				return "", "", err
+				return "", "", fmt.Errorf("archive member %q: %w", h.Name, err)
 			}
 			if _, err := io.Copy(out, tr); err != nil {
 				out.Close()

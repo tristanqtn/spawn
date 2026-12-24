@@ -67,15 +67,14 @@ func TestAChangedBaseSuiteReachesEverySuiteBuiltOnIt(t *testing.T) {
 	}
 }
 
-// A spawn-maintained package is a tool change too, and it has to find the suites that
-// resolve the attribute -- including through python3.withPackages.
+// A spawn-maintained package has to find the suites that resolve the attribute --
+// including through python3.withPackages.
 func TestAMaintainedPackageReachesTheSuitesUsingIt(t *testing.T) {
-	kind, suites, _, err := classifyChange([]string{"pkgs/hashcat.nix"})
+	// Engine since the audit (see TestAMaintainedPackageChangeNeedsAMaintainer), so
+	// the affected-suite logic is checked directly.
+	suites, err := suitesWithTool("hashcat")
 	if err != nil {
 		t.Fatal(err)
-	}
-	if kind != changeToolOnly {
-		t.Fatalf("kind = %q, want tool-only", kind)
 	}
 	if len(suites) == 0 {
 		t.Fatal("pkgs/hashcat.nix affects no suite; hashcat is in creds")

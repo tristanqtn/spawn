@@ -206,16 +206,11 @@ func (m *Manifest) seedShell(prof string) error {
 	if !m.Shell.declared() {
 		return nil
 	}
-	root := envRootfsPath(m.Name, m.Shell.rcPath())
-	if _, err := writeIfChanged(root, []byte(m.rc(prof)), 0o644); err != nil {
+	if _, err := writeIfChanged(m.Name, m.Shell.rcPath(), []byte(m.rc(prof)), 0o644); err != nil {
 		return fmt.Errorf("seeding %s: %w", m.Shell.rcPath(), err)
 	}
 	if m.Shell.Prompt == "exegol" {
-		cfg := envRootfsPath(m.Name, starshipConfigPath)
-		if err := os.MkdirAll(filepath.Dir(cfg), 0o755); err != nil {
-			return err
-		}
-		if _, err := writeIfChanged(cfg, []byte(draculaStarship), 0o644); err != nil {
+		if _, err := writeIfChanged(m.Name, starshipConfigPath, []byte(draculaStarship), 0o644); err != nil {
 			return fmt.Errorf("seeding %s: %w", starshipConfigPath, err)
 		}
 	}

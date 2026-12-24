@@ -178,6 +178,25 @@ matters is the permissive one: a path nobody anticipated must come back `engine`
 | `TestAnUnrecognisedPathNeedsAMaintainer` | `go.mod`, a template, a nested or escaping path: all engine, all named in the report |
 | `TestTheWorkflowsMatchTheClassification` | the yaml conditions name every kind, call `__changed` rather than reimplementing it, and classify from the base checkout |
 
+## Hardening
+
+Each of these was reproduced against the real binary before it was fixed; the test's
+comment says what the reproduction did.
+
+| Test | Asserts |
+|---|---|
+| `TestEnvCommandsRefuseANameThatIsAPath` | `rm`, `stop`, `diff`, `snapshot`, `restore`, `fork`, `export` and the MCP tools refuse `../..` as an env name, and delete nothing |
+| `TestRestoreRefusesATagThatIsAPath` | a snapshot tag cannot climb out of the env's snapshots |
+| `TestGeneratedManifestsLiveInTheUsersOwnDataDir` | MCP and smoke manifests are written under the user's data dir (0700), never shared `/tmp` |
+| `TestSeedingNeverWritesThroughALinkTheEnvPlanted` | a symlink the env plants over `/etc/shells` or a config dir is replaced, never written through to the host |
+| `TestImportNeverWritesThroughALinkInTheArchive` | an archive's symlink, absolute or climbing, cannot steer a later member's write outside the stage |
+| `TestHostReachListsEverythingThatTouchesTheHost` | mounts, `files.from`, secrets, a VPN config path and published ports are what stop `spawn import` before it builds |
+| `TestEgressPolicyDoesNotHandTheEnvTheKeys` | `deny` and both VPN kinds never give the container `NET_ADMIN`, so code in it cannot flush its own policy |
+| `TestIPv6AllowEntriesUseTheIPv6Family` | an IPv6 `network.allow` entry renders as `ip6 daddr`, so it no longer breaks the whole policy |
+| `TestEnvListReadsPodmanJSON` | `ls`, completion and `spawn_list` read podman's JSON, which podman 6 still labels as an object |
+| `TestAMaintainedPackageChangeNeedsAMaintainer` | a `pkgs/*.nix` change is `engine`: arbitrary nix evaluated on users' hosts never merges unreviewed |
+| `TestRootfsReadsRefuseALinkOutOfTheEnv` | diff, snapshot, fork and export open rootfs files through a Root, so a link swapped in mid-walk is skipped, never read from the host |
+
 ## Scripted suites
 
 These need a second environment or a live agent loop, so they are scripts rather than

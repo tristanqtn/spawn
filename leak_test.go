@@ -35,10 +35,20 @@ func requireRuntime(t *testing.T) {
 
 const netTools = `tools = ["socat", "nftables", "iproute2", "bashInteractive", "coreutils", "gnugrep"]`
 
+// execPrivileged runs a script in an env with the NET_ADMIN the env itself does not
+// hold, which reading its ruleset needs.
+func execPrivileged(env, script string) (string, error) {
+	prof := inspect(env, `{{index .Config.Labels "spawn.profile"}}`)
+	if prof == "" {
+		return "", errNoProfile
+	}
+	return podmanOut("exec", "--privileged", "-e", "PATH="+prof+"/bin", cname(env), prof+"/bin/bash", "-c", script)
+}
+
 // dropCount reads the policy's drop counter from inside the env.
 func dropCount(t *testing.T, env string) int {
 	t.Helper()
-	out, err := execIn(env,
+	out, err := execPrivileged(env,
 		`nft list table inet spawn 2>/dev/null | grep -oE 'counter packets [0-9]+' | head -1 | tr -dc 0-9`)
 	if err != nil {
 		return -1
@@ -111,6 +121,15 @@ func TestEgressPolicyBlocksAndPermits(t *testing.T) {
 		// route, which is the mistake that makes a broken kill switch look fine.
 		if after <= before {
 			t.Errorf("the drop counter did not move (%d -> %d): the block was not the policy", before, after)
+		}
+
+		// The env is root in its own namespace. Holding NET_ADMIN, it removed its own
+		// policy with one command and reached the internet; it must not be able to.
+		if _, err := execIn(m.Name, "nft flush ruleset"); err == nil {
+			t.Error("LEAK: code inside the env flushed its own egress policy")
+		}
+		if reaches(t, m.Name, "1.1.1.1:443", "") {
+			t.Error("LEAK: egress = deny let a packet out after the env tried to flush the policy")
 		}
 	})
 

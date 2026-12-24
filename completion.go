@@ -208,16 +208,14 @@ func describedCommands() []string {
 
 // envNames lists existing envs, optionally filtered by state, for stop and rm.
 func envNames(state string) []string {
-	args := []string{"ps", "-a", "--filter", "label=spawn.name", "--format", `{{index .Labels "spawn.name"}}`}
-	if state != "" {
-		args = append(args, "--filter", "status="+state)
-	}
-	out, err := podmanOut(args...)
-	if err != nil || out == "" {
+	recs, err := listEnvs(state)
+	if err != nil {
 		return nil
 	}
-	names := strings.Split(out, "\n")
-	sort.Strings(names)
+	names := make([]string, 0, len(recs))
+	for _, r := range recs {
+		names = append(names, r.Name)
+	}
 	return names
 }
 

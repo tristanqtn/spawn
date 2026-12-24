@@ -88,6 +88,11 @@ cannot reconstruct later.
 An override is debt. `spawn check` names the ones a manifest is using, out loud, on
 purpose.
 
+**An override waits for a maintainer**, unlike a suite edit. A fragment is arbitrary
+nix, evaluated `--impure` on every user's machine at `spawn up`, outside any container:
+it can read host files at evaluation time and fetch from anywhere, and no smoke check
+can tell a backdoored `src` from a real one. So it is classified `engine`.
+
 ## What merges itself, and what does not
 
 The pipeline classifies every pull request. You can run the same classification
@@ -99,12 +104,15 @@ spawn __changed $(git diff --name-only main...HEAD)
 
 | It touches | Classified | What happens |
 |---|---|---|
-| `profiles/*.toml`, `pkgs/*.nix` | `tool-only` | auto-merge on green |
+| `profiles/*.toml` | `tool-only` | auto-merge on green |
 | `*.md` | `docs` | auto-merge on green |
 | anything else | `engine` | waits for a maintainer |
 
 "Anything else" is deliberate, and it is a whitelist rather than a blacklist: a kind of
 file nobody has thought about yet defaults to needing review, never to merging itself.
+That includes `pkgs/*.nix` (see above). A renamed file counts under both its old and
+new names, and if the pipeline cannot list every file in the pull request it treats the
+change as `engine` rather than guess.
 
 **The merge SLA.** A `tool-only` pull request merges as soon as the required checks are
 green — typically under 30 minutes, with no human in the loop at any point. If it is

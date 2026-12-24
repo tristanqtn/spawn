@@ -131,6 +131,19 @@ func (m *Manifest) validateNetwork() error {
 	return nil
 }
 
+// ipFamily is the nft match family for an allow entry: an IPv6 address under `ip
+// daddr` is a syntax error that fails the whole policy load.
+func ipFamily(a string) string {
+	ip := net.ParseIP(a)
+	if ip == nil {
+		ip, _, _ = net.ParseCIDR(a)
+	}
+	if ip != nil && ip.To4() == nil {
+		return "ip6"
+	}
+	return "ip"
+}
+
 func validAllowEntry(a string) error {
 	if protoPortRe.MatchString(a) {
 		return nil
@@ -295,7 +308,7 @@ func (m *Manifest) nftRuleset(eps []endpoint) string {
 				fmt.Fprintf(&b, "    %s dport %s accept\n", pm[1], pm[2])
 				continue
 			}
-			fmt.Fprintf(&b, "    ip daddr %s accept\n", a)
+			fmt.Fprintf(&b, "    %s daddr %s accept\n", ipFamily(a), a)
 		}
 	}
 
@@ -321,7 +334,8 @@ type auditEntry struct {
 // It reads the nftables set rather than a log file, because a rootless env cannot
 // read the kernel log where `nft log` would write.
 func auditEgress(env, prof string) ([]auditEntry, error) {
-	out, err := podmanOut("exec", "-e", "PATH="+prof+"/bin", cname(env),
+	// Privileged: reading a ruleset needs NET_ADMIN, which the env itself never holds.
+	out, err := podmanOut("exec", "--privileged", "-e", "PATH="+prof+"/bin", cname(env),
 		prof+"/bin/nft", "-j", "list", "set", "inet", "spawn", "blocked")
 	if err != nil {
 		return nil, fmt.Errorf("no policy in env %q, so there is nothing to audit", env)
