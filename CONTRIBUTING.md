@@ -136,7 +136,12 @@ a file, so a fork has to set them again:
 
 ## What CI does to your pull request
 
-- **`build`** — `gofmt`, `go vet`, `go test -short`, then the release itself in
+CI runs when a pull request is opened or updated, not again when it merges: every job
+below is a required check, so a red one already blocks the merge. A maintainer can run
+the whole thing, every suite smoked, on any branch with *Run workflow* (`workflow_dispatch`).
+
+- **`build`** — `gofmt`, `go vet`, `go test -short`, `govulncheck` (a known
+  vulnerability reachable from spawn's code fails the build), then the release itself in
   snapshot mode: both architectures, the archives and the `.deb`/`.rpm`, and the `.deb`
   installed and run. A packaging mistake fails on the pull request that made it.
 - **`suites`** — every suite is evaluated against the pinned nixpkgs with no licence
