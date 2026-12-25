@@ -1,0 +1,20 @@
+# Weekly update PRs for the Go module and for the actions the workflows pin by commit
+# SHA. Each ecosystem's updates come grouped into one PR. They touch go.mod or
+# .github/, so `spawn __changed` classifies them as engine: they run every required
+# check and then wait for a maintainer, like any other engine change.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      gomod:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

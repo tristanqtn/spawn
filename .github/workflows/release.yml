@@ -8,8 +8,9 @@ name: release
 # (binary, completions, examples, docs), .deb and .rpm packages, and SHA256SUMS. A tag
 # with a suffix (v0.2.0-rc.1) becomes a pre-release.
 #
-# The tag must point at a commit already on main, so a release is always something CI
-# has seen go green on the protected branch -- never a commit that only exists on a tag.
+# The tag must point at a commit already on main, so a release is always something that
+# reached main through a pull request CI passed -- never a commit that only exists on a
+# tag. (ci.yml runs on pull requests, not on pushes to main.)
 on:
   push:
     tags: ["v*"]
@@ -29,7 +30,7 @@ jobs:
       id-token: write      # sign the provenance attestation
       attestations: write  # store it
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0   # the changelog is built from the history since the last tag
       - name: the tag is on main
@@ -39,11 +40,12 @@ jobs:
             echo "::error::$GITHUB_REF_NAME points at a commit that is not on main"
             exit 1
           }
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
-          go-version: "1.24"
+          go-version: "1.26"
+          check-latest: true
       - run: go test -short ./...
-      - uses: goreleaser/goreleaser-action@v6
+      - uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a # v6.4.0
         with:
           distribution: goreleaser
           version: "~> v2.20"
@@ -52,7 +54,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # Anyone can then check that an asset was built here, from this commit:
       #   gh attestation verify spawn_0.1.0_linux_amd64.tar.gz --repo tristanqtn/spawn
-      - uses: actions/attest-build-provenance@v2
+      - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
         with:
           subject-path: |
             dist/*.tar.gz
