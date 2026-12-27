@@ -103,6 +103,49 @@ func (m *Manifest) vpnConfigBody(manifestDir string) ([]byte, error) {
 	return os.ReadFile(p)
 }
 
+// pinRemotes rewrites every VPN endpoint hostname in the config to the IP spawn
+// already resolved for the kill switch, so the env's VPN client connects by address
+// and never resolves a name.
+//
+// This is not an optimisation -- it is what makes a hostname-based config work at all
+// under the kill switch. The policy's only holes are tun0 and the pinned endpoint IP,
+// so no DNS can leave the env; a `remote vpn.example 1337` left intact makes OpenVPN
+// die inside the netns with "Temporary failure in name resolution" and the tunnel
+// never comes up. Almost every real config (every Hack The Box .ovpn, for one) names
+// its endpoint by host, so without this the feature is unusable outside tests that
+// happen to use an IP literal.
+//
+// The IP written is the SAME one parseEndpoints pinned, because it comes from the same
+// eps; a second resolution could pick a different round-robin answer that the firewall
+// would then drop. A literal-IP remote maps to itself and is left untouched.
+func pinRemotes(kind, conf string, eps []endpoint) string {
+	ipOf := map[string]string{}
+	for _, e := range eps {
+		if e.host != "" && ipOf[e.host] == "" {
+			ipOf[e.host] = e.ip
+		}
+	}
+	re := ovpnRemoteRe
+	if kind == "wireguard" {
+		re = wgEndpointRe
+	}
+	return re.ReplaceAllStringFunc(conf, func(match string) string {
+		host := re.FindStringSubmatch(match)[1]
+		if kind == "wireguard" {
+			if h, _, err := splitHostPort(host); err == nil {
+				host = h
+			}
+		}
+		ip := ipOf[host]
+		if ip == "" || ip == host {
+			return match
+		}
+		// Replace only the host token: the port, proto and any trailing options the
+		// match covers stay exactly as the config wrote them.
+		return strings.Replace(match, host, ip, 1)
+	})
+}
+
 // netupScript renders the in-env script that applies the policy and connects.
 //
 // It uses ONLY bash builtins plus ip, wg, nft and the VPN client. An earlier version
@@ -269,6 +312,9 @@ func (m *Manifest) seedNetwork(prof, manifestDir string) error {
 		if err != nil {
 			return err
 		}
+		// Rewrite the endpoint host(s) to the IPs just pinned, so the env's VPN client
+		// connects by address -- it cannot resolve a name with no DNS allowed out.
+		body = []byte(pinRemotes(m.VPN.Kind, string(body), eps))
 		// A VPN config carries keys, so it is never world-readable.
 		if _, err := writeIfChanged(m.Name, vpnConfFile, body, 0o600); err != nil {
 			return err

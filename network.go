@@ -165,6 +165,10 @@ type endpoint struct {
 	ip    string
 	port  int
 	proto string
+	// host is the token as the config wrote it -- a hostname or an IP literal. It is
+	// what the `remote`/`Endpoint` line has to be rewritten FROM, so the env's VPN
+	// client never has to resolve a name the kill switch will not let it resolve.
+	host string
 }
 
 var (
@@ -244,7 +248,7 @@ func parseEndpoints(kind, conf string, resolve func(string) ([]net.IP, error)) (
 				continue
 			}
 			seen[key] = true
-			eps = append(eps, endpoint{ip: ip.String(), port: port, proto: h.proto})
+			eps = append(eps, endpoint{ip: ip.String(), port: port, proto: h.proto, host: h.host})
 		}
 	}
 	if len(eps) == 0 {
