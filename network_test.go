@@ -215,6 +215,61 @@ func TestParseEndpointsRejectsIPv6Only(t *testing.T) {
 	}
 }
 
+// The kill switch allows no DNS out, so a hostname remote left in the config makes the
+// env's VPN client fail to resolve it and the tunnel never comes up. The staged config
+// must name the endpoint by the SAME IP the firewall pinned. A literal IP is untouched.
+func TestPinRemotesRewritesHostToPinnedIP(t *testing.T) {
+	resolve := func(host string) ([]net.IP, error) {
+		switch host {
+		case "edge.hackthebox.eu":
+			return []net.IP{net.ParseIP("154.57.166.111")}, nil
+		case "wg.example":
+			return []net.IP{net.ParseIP("198.51.100.9")}, nil
+		}
+		return nil, fmt.Errorf("unexpected lookup of %q", host)
+	}
+
+	// OpenVPN: the host becomes the pinned IP; port and proto survive untouched.
+	conf := "client\ndev tun\nproto udp\nremote edge.hackthebox.eu 1337\ncomp-lzo\n"
+	eps, err := parseEndpoints("openvpn", conf, resolve)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := pinRemotes("openvpn", conf, eps)
+	if !strings.Contains(got, "remote 154.57.166.111 1337") {
+		t.Errorf("host not pinned to IP:\n%s", got)
+	}
+	if strings.Contains(got, "edge.hackthebox.eu") {
+		t.Errorf("hostname still present, env cannot resolve it:\n%s", got)
+	}
+	// Nothing but the remote line changed.
+	if !strings.Contains(got, "comp-lzo") || !strings.Contains(got, "proto udp") {
+		t.Errorf("rewrite disturbed other directives:\n%s", got)
+	}
+
+	// A literal-IP remote is left exactly as written.
+	lit := "remote 203.0.113.9 1194\n"
+	le, err := parseEndpoints("openvpn", lit, resolve)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := pinRemotes("openvpn", lit, le); out != lit {
+		t.Errorf("a literal IP should be untouched: %q", out)
+	}
+
+	// WireGuard: the host part of Endpoint is pinned, the port kept.
+	wg := "[Interface]\nPrivateKey = x\nAddress = 10.44.0.2/24\n\n" +
+		"[Peer]\nEndpoint = wg.example:51820\nAllowedIPs = 0.0.0.0/0\n"
+	we, err := parseEndpoints("wireguard", wg, resolve)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wgot := pinRemotes("wireguard", wg, we)
+	if !strings.Contains(wgot, "Endpoint = 198.51.100.9:51820") || strings.Contains(wgot, "wg.example") {
+		t.Errorf("WireGuard endpoint not pinned:\n%s", wgot)
+	}
+}
+
 // The script's ordering is the safety property: policy before connect.
 func TestNetupScriptAppliesPolicyBeforeConnecting(t *testing.T) {
 	m := mustParse(t, "schema = 1\nname = \"x\"\ntools = [\"nmap\"]\n"+
