@@ -274,7 +274,7 @@ func TestPinRemotesRewritesHostToPinnedIP(t *testing.T) {
 func TestNetupScriptAppliesPolicyBeforeConnecting(t *testing.T) {
 	m := mustParse(t, "schema = 1\nname = \"x\"\ntools = [\"nmap\"]\n"+
 		"[vpn]\nkind = \"openvpn\"\nconfig = \"./lab.ovpn\"\n")
-	s := m.netupScript("/nix/store/p")
+	s := m.netupScript("/nix/store/p", []endpoint{{ip: "203.0.113.7", port: 1194, proto: "udp"}})
 	nft, ovpn := strings.Index(s, "nft -f"), strings.Index(s, "openvpn --config")
 	if nft < 0 || ovpn < 0 {
 		t.Fatalf("script is missing a step:\n%s", s)
@@ -289,6 +289,35 @@ func TestNetupScriptAppliesPolicyBeforeConnecting(t *testing.T) {
 	// And a tunnel that never arrives must not look like success.
 	if !strings.Contains(s, "did not come up") || !strings.Contains(s, "exit 1") {
 		t.Error("the script does not fail when the tunnel never comes up")
+	}
+}
+
+// routeAll sends the default into the tunnel, but the VPN peer itself must be pinned to
+// the real uplink FIRST -- otherwise the tunnel's own packets recurse into it and it
+// carries nothing. This guards the ordering and the pin.
+func TestNetupScriptPinsEndpointBeforeDefault(t *testing.T) {
+	m := mustParse(t, "schema = 1\nname = \"x\"\ntools = [\"nmap\"]\n"+
+		"[vpn]\nkind = \"openvpn\"\nconfig = \"./lab.ovpn\"\n")
+	eps := []endpoint{{ip: "198.51.100.7", port: 1337, proto: "udp"}}
+	s := m.netupScript("/nix/store/p", eps)
+
+	pin := strings.Index(s, "198.51.100.7/32")
+	def := strings.Index(s, "ip route replace default")
+	if pin < 0 {
+		t.Fatalf("the VPN endpoint is not pinned to the uplink:\n%s", s)
+	}
+	if def < 0 {
+		t.Fatalf("routeAll does not send the default into the tunnel:\n%s", s)
+	}
+	if pin > def {
+		t.Error("the endpoint must be pinned BEFORE the default goes into the tunnel, or the tunnel carries nothing")
+	}
+
+	// kill_switch/route opt-out still means no default takeover and nothing to pin.
+	off := mustParse(t, "schema = 1\nname = \"x\"\ntools = [\"nmap\"]\n"+
+		"[vpn]\nkind = \"openvpn\"\nconfig = \"./lab.ovpn\"\nroute_all = false\n")
+	if s := off.netupScript("/nix/store/p", eps); strings.Contains(s, "ip route replace default") {
+		t.Error("route_all = false should not take over the default route")
 	}
 }
 
@@ -319,7 +348,7 @@ func TestNetupScriptUsesNoUninstalledTools(t *testing.T) {
 	for _, kind := range []string{"openvpn", "wireguard"} {
 		m := mustParse(t, "schema = 1\nname = \"x\"\ntools = [\"nmap\"]\n"+
 			"[vpn]\nkind = \""+kind+"\"\nconfig = \"./c.conf\"\n")
-		s := m.netupScript("/nix/store/p")
+		s := m.netupScript("/nix/store/p", []endpoint{{ip: "203.0.113.7", port: 1194, proto: "udp"}})
 		// Anything spawn does not install for a VPN env.
 		for _, forbidden := range []string{"sed ", "grep ", "pgrep", "awk ", "cut ", "tr "} {
 			if strings.Contains(s, forbidden) {
@@ -343,7 +372,7 @@ func TestNetupScriptIsValidBash(t *testing.T) {
 		m := mustParse(t, "schema = 1\nname = \"x\"\ntools = [\"nmap\"]\n"+
 			"[vpn]\nkind = \""+kind+"\"\nconfig = \"./c.conf\"\n")
 		cmd := exec.Command("bash", "-n")
-		cmd.Stdin = strings.NewReader(m.netupScript("/nix/store/p"))
+		cmd.Stdin = strings.NewReader(m.netupScript("/nix/store/p", []endpoint{{ip: "203.0.113.7", port: 1194, proto: "udp"}}))
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Errorf("%s script is not valid bash: %v\n%s", kind, err, out)
 		}
