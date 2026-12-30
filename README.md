@@ -54,7 +54,14 @@ install -m 0755 "spawn_${v}_linux_${arch}/spawn" ~/.local/bin/spawn
 spawn doctor        # checks this host and says how to fix what is missing
 ```
 
-The packages also install shell completion. Every asset has a build provenance
+With nix flakes, from `main` or from a release tag:
+
+```sh
+nix run github:tristanqtn/spawn -- doctor
+nix profile install github:tristanqtn/spawn   # or github:tristanqtn/spawn/v<version>
+```
+
+The packages and the flake also install shell completion. Every asset has a build provenance
 attestation: `gh attestation verify <file> --repo tristanqtn/spawn`. From source:
 `go install github.com/tristanqtn/spawn@latest`.
 
