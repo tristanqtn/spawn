@@ -158,8 +158,11 @@ the whole thing, every suite smoked, on any branch with *Run workflow* (`workflo
   `staticcheck`, `govulncheck` (a known vulnerability reachable from spawn's code fails
   the build), then the release itself in snapshot mode: both architectures, the archives and the `.deb`/`.rpm`, and the `.deb`
   installed and run. A packaging mistake fails on the pull request that made it.
-- **`suites`** — every suite is evaluated against the pinned nixpkgs with no licence
-  opt-in, plus the integration tests against a real podman and a real store.
+- **`suites`** — the flake builds (unit tests in the nix sandbox), every suite is
+  evaluated against the pinned nixpkgs with no licence opt-in, plus the integration
+  tests against a real podman and a real store. A change to `go.mod` or `go.sum`
+  changes the flake's `vendorHash`: the failing build prints the new one to paste into
+  `flake.nix`.
 - **`smoke`** — one job per affected suite, building the closure and running every tool
   in it. Only the suites your change can reach are built; the rest report as skipped.
   This is the "builds only the changed derivation" part, and it is why a tool PR

@@ -101,6 +101,13 @@ jobs:
           extra_nix_config: |
             experimental-features = nix-command flakes
       - run: go build -o spawn .
+      # The flake is an install channel (nix run github:tristanqtn/spawn). Building it
+      # runs the unit tests in the nix sandbox, and fails when a go.mod change leaves
+      # vendorHash stale: the error prints the hash to put in flake.nix.
+      - name: the flake builds and runs
+        run: |
+          nix build .#default
+          ./result/bin/spawn version
       - name: every suite evaluates with no licence opt-in
         run: |
           fail=0
