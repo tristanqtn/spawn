@@ -1,8 +1,12 @@
 name: ci
 
+# Pull requests only. Every job here is a required check on main, so a failing smoke
+# job blocks the merge; running it all again on the push the merge makes would only
+# repeat a verdict already given. Use workflow_dispatch to run the whole lot (every
+# suite smoked) against a branch on demand.
 on:
-  push:
   pull_request:
+  workflow_dispatch:
 
 jobs:
   # What kind of change is this? A tool PR must not need me, and an engine PR must.
@@ -10,7 +14,7 @@ jobs:
   # contributor checking locally cannot disagree -- and so it is unit-tested, which a
   # pile of yaml `if:` conditions would not be.
   #
-  # On a push to a branch there is no base to diff against, so everything runs. The
+  # On a manual run there is no base to diff against, so everything runs. The
   # narrowing is a pull-request optimisation only; it must never be the thing that
   # decides whether a suite was ever smoked.
   classify:
@@ -19,12 +23,13 @@ jobs:
       kind: ${{ steps.c.outputs.kind }}
       suites: ${{ steps.c.outputs.suites }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
-          go-version: "1.24"
+          go-version: "1.26"
+          check-latest: true
       - run: go build -o spawn .
       - id: c
         run: |
@@ -47,17 +52,22 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
-          go-version: "1.24"
+          go-version: "1.26"
+          check-latest: true
       - run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
       - run: go vet ./...
       - run: go test -short ./...
+      # A known vulnerability in the standard library or a dependency, reachable from
+      # spawn's own code, fails the build. Pinned, like the actions, so the scanner
+      # itself cannot change under us; Dependabot does not track it, so bump by hand.
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
       # The release path itself, in snapshot mode: both architectures, the archives and
       # the .deb/.rpm. A packaging mistake fails here, on the pull request that made it,
       # rather than on the tag.
-      - uses: goreleaser/goreleaser-action@v6
+      - uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a # v6.4.0
         with:
           distribution: goreleaser
           version: "~> v2.20"
@@ -70,17 +80,18 @@ jobs:
 
   # The shipped suites name ~100 nixpkgs attributes. Evaluation is what catches a
   # renamed attribute, an unfree licence or an insecure package, and it downloads
-  # nothing -- so guard every suite on every push rather than finding out at `up`.
+  # nothing -- so guard every suite on every pull request rather than finding out at `up`.
   # Resolve against nixpkgs directly: W0.6 used a third-party aggregator and got
   # 6 of 34 answers wrong in both directions.
   suites:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
-          go-version: "1.24"
-      - uses: cachix/install-nix-action@v31
+          go-version: "1.26"
+          check-latest: true
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
@@ -130,11 +141,12 @@ jobs:
         # `spawn profiles --names`, so adding a suite without adding it here fails.
         suite: [general, recon, creds, pivot, osint, wifi, active-directory, web, ctf, forensics, pentest]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
-          go-version: "1.24"
-      - uses: cachix/install-nix-action@v31
+          go-version: "1.26"
+          check-latest: true
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
@@ -155,11 +167,12 @@ jobs:
     # Both scripts drive the pentest profile; nothing else can change what they do.
     if: needs.classify.outputs.kind == 'engine' || contains(fromJSON(needs.classify.outputs.suites), 'pentest')
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
-          go-version: "1.24"
-      - uses: cachix/install-nix-action@v31
+          go-version: "1.26"
+          check-latest: true
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
@@ -175,11 +188,12 @@ jobs:
     # Both scripts drive the pentest profile; nothing else can change what they do.
     if: needs.classify.outputs.kind == 'engine' || contains(fromJSON(needs.classify.outputs.suites), 'pentest')
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
-          go-version: "1.24"
-      - uses: cachix/install-nix-action@v31
+          go-version: "1.26"
+          check-latest: true
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
