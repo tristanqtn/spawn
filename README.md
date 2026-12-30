@@ -61,6 +61,9 @@ nix run github:tristanqtn/spawn -- doctor
 nix profile install github:tristanqtn/spawn   # or github:tristanqtn/spawn/v<version>
 ```
 
+The `.deb` and `.rpm` are signed; for the `.rpm`, import the key first:
+`rpm --import https://github.com/tristanqtn/spawn/releases/latest/download/spawn-release-key.asc`.
+
 The packages and the flake also install shell completion. Every asset has a build provenance
 attestation: `gh attestation verify <file> --repo tristanqtn/spawn`. From source:
 `go install github.com/tristanqtn/spawn@latest`.
