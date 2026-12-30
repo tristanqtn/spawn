@@ -136,3 +136,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). `go test -short ./...` runs the unit tes
 seconds; `go test ./...` adds the integration tests when podman and nix are present.
 [`test/VALIDATION.md`](test/VALIDATION.md) maps every test to the feature it covers, and
 a test fails if it falls behind. → [Testing](https://github.com/tristanqtn/spawn/wiki/Testing)
+
+Found a way out of an env, past its egress policy, or to a secret? Report it privately:
+[SECURITY.md](SECURITY.md).
