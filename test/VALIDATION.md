@@ -92,6 +92,12 @@ fail without them. The two scripted suites are listed at the end.
 | `TestNetupScriptPinsEndpointBeforeDefault` | routeAll pins the VPN peer to the uplink before taking the default, so the tunnel's own packets don't recurse into it; `route_all = false` takes no default |
 | `TestNetupScriptUsesNoUninstalledTools` | no sed/grep/pgrep/awk/cut/tr |
 | `TestNetupScriptIsValidBash` | the generated script passes `bash -n` |
+| `TestVPNConfigBodyReadsAPathRelativeToTheManifest` | a path config is read relative to the manifest; a missing one errors |
+| `TestVPNConfigBodyNeedsTheSecretStaged` | a secret config is read from the tmpfs stage only, an unstaged one is named, and there is no fallback without `XDG_RUNTIME_DIR` |
+| `TestPolicyUndoneByNetAdmin` | `NET_ADMIN` or `ALL` alongside a policy warns; no policy or `NET_RAW` does not |
+| `TestNetupScriptWireGuard` | kernel then userspace WireGuard, wg-quick keys stripped, addresses applied, peer pinned before the default; nothing of OpenVPN |
+| `TestNetupScriptPolicyOnly` | an egress policy with no VPN loads the ruleset and connects nothing |
+| `TestPolicyFiltersOutputOnly` | the ruleset hooks output only and lets replies out, so an inbound reverse shell over the VPN lands |
 | `TestEgressPolicyBlocksAndPermits` | **the leak test**: deny blocks with the drop counter moving; an allow entry reaches and its neighbour does not |
 | `TestKillSwitchHoldsWithNoTunnel` | an env whose tunnel never came up is sealed, not open |
 | `TestAuditRecordsRefusedDestinations` | refused destinations recorded; allowed ones absent |
