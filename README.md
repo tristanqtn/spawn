@@ -66,6 +66,8 @@ than `/mnt/c`. macOS is unvalidated. Details: [Internals](https://github.com/tri
 ```
 spawn init                    # write a configured manifest + editable dotfiles here
 spawn up [manifest|env]       # build and enter (./spawn.toml by default)
+spawn exec [--timeout 5m] <env> -- <cmd>   # run one command: streamed, exits with its status
+spawn ip <env>                # the env's VPN address (also $SPAWN_VPN_IP inside)
 spawn check [manifest]        # evaluate it and show the effective privileges; downloads nothing
 spawn ls | stop | rm [--purge]
 spawn profiles                # the built-in suites
