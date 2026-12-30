@@ -384,3 +384,54 @@ func auditEgress(env, prof string) ([]auditEntry, error) {
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Addr < entries[j].Addr })
 	return entries, nil
 }
+
+// privilegeRows is what `spawn check` prints about the env's privilege surface and
+// network policy, so the kill switch can be verified before anything is built. A VPN
+// config held as a secret is only decrypted at `up`, so its endpoint is not shown here.
+func (m *Manifest) privilegeRows(manifestDir string, resolve func(string) ([]net.IP, error)) [][2]string {
+	orNone := func(ss []string) string {
+		if len(ss) == 0 {
+			return "none"
+		}
+		return strings.Join(ss, ", ")
+	}
+	rows := [][2]string{
+		{"caps", orNone(m.Caps)},
+		{"devices", orNone(m.Devices)},
+	}
+	egress := m.effectiveEgress()
+	if len(m.Network.Allow) > 0 && egress != egressAllow {
+		egress += ", except " + strings.Join(m.Network.Allow, ", ")
+	}
+	rows = append(rows, [2]string{"egress", egress})
+	if !m.VPN.declared() {
+		return rows
+	}
+	onOff := func(b bool) string {
+		if b {
+			return "on"
+		}
+		return "off"
+	}
+	rows = append(rows, [2]string{"vpn", fmt.Sprintf("%s via %s, kill switch %s, route all %s",
+		m.VPN.Kind, m.VPN.tunnelIface(), onOff(m.VPN.killSwitch()), onOff(m.VPN.routeAll()))})
+	var ep string
+	if strings.HasPrefix(m.VPN.Conf, "secret:") {
+		ep = "in " + m.VPN.Conf + ", resolved at up"
+	} else if body, err := m.vpnConfigBody(manifestDir); err != nil {
+		ep = "unreadable: " + err.Error()
+	} else if eps, err := parseEndpoints(m.VPN.Kind, string(body), resolve); err != nil {
+		ep = err.Error()
+	} else {
+		var ss []string
+		for _, e := range eps {
+			s := fmt.Sprintf("%s %s/%d", e.ip, e.proto, e.port)
+			if e.host != e.ip {
+				s += " (" + e.host + ")"
+			}
+			ss = append(ss, s)
+		}
+		ep = strings.Join(ss, ", ")
+	}
+	return append(rows, [2]string{"vpn endpoint", ep})
+}
