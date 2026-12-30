@@ -59,7 +59,12 @@ jobs:
           check-latest: true
       - run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
       - run: go vet ./...
-      - run: go test -short ./...
+      # go.mod and go.sum must already be what `go mod tidy` would write.
+      - run: go mod tidy -diff
+      - run: go test -race -short ./...
+      # Pinned for the same reason as govulncheck below: the linter must not change
+      # under us. Bump by hand.
+      - run: go run honnef.co/go/tools/cmd/staticcheck@2026.1 ./...
       # A known vulnerability in the standard library or a dependency, reachable from
       # spawn's own code, fails the build. Pinned, like the actions, so the scanner
       # itself cannot change under us; Dependabot does not track it, so bump by hand.
