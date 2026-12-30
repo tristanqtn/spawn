@@ -1,0 +1,34 @@
+name: Bug
+description: Something spawn does wrong
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: A sandbox escape, a secret leak or a kill-switch bypass is a security issue. Report it privately, as SECURITY.md describes, not here.
+  - type: input
+    id: version
+    attributes:
+      label: spawn version
+      description: Output of `spawn version`.
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: spawn doctor
+      description: Output of `spawn doctor` (with the manifest, `spawn doctor spawn.toml`, if one is involved).
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: suites
+    attributes:
+      label: Suites
+      description: The suites or manifest involved, if any.
+  - type: textarea
+    id: steps
+    attributes:
+      label: What happened
+      description: The commands you ran, what you expected, and what happened instead.
+    validations:
+      required: true
