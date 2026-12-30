@@ -134,6 +134,20 @@ a file, so a fork has to set them again:
   repositories by default, and the workflow then ends in `startup_failure` without a
   single job running.
 
+## The monthly nixpkgs bump
+
+`.github/workflows/nixpkgs-bump.yml` runs on the 1st of each month (and on demand). It
+moves the default pin in `main.go` to the head of `nixos-unstable`, runs `spawn check`
+on every suite, drops each attribute that no longer evaluates (with its `[smoke]`
+entry), and opens a pull request listing what it dropped and why, plus any suite still
+failing for a reason it could not fix. The script is `.github/nixpkgs-bump.sh`, runnable
+by hand from the repository root.
+
+It is an `engine` change, so a maintainer merges it after every suite is smoked. A
+pull request opened with the default `GITHUB_TOKEN` does not start CI: set a
+`BUMP_TOKEN` secret (fine-grained, contents and pull-requests write) or close and
+reopen the pull request.
+
 ## What CI does to your pull request
 
 CI runs when a pull request is opened or updated, not again when it merges: every job
