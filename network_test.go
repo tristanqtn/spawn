@@ -3,7 +3,9 @@ package main
 import (
 	"fmt"
 	"net"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -376,5 +378,52 @@ func TestNetupScriptIsValidBash(t *testing.T) {
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Errorf("%s script is not valid bash: %v\n%s", kind, err, out)
 		}
+	}
+}
+
+func TestPrivilegeRowsShowPolicyAndEndpoint(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "lab.ovpn"), []byte("remote vpn.example 1337 udp\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m, err := Parse([]byte(`schema = 1
+name = "p"
+tools = ["nmap"]
+caps = ["NET_RAW"]
+[network]
+allow = ["10.10.10.0/24"]
+[vpn]
+kind = "openvpn"
+config = "lab.ovpn"
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolve := func(string) ([]net.IP, error) { return []net.IP{net.ParseIP("198.51.100.7")}, nil }
+	got := map[string]string{}
+	for _, r := range m.privilegeRows(dir, resolve) {
+		got[r[0]] = r[1]
+	}
+	want := map[string]string{
+		// The tun device is added by spawn for the VPN; check must show it.
+		"caps":         "NET_RAW",
+		"devices":      "/dev/net/tun",
+		"egress":       "vpn, except 10.10.10.0/24",
+		"vpn":          "openvpn via tun0, kill switch on, route all on",
+		"vpn endpoint": "198.51.100.7 udp/1337 (vpn.example)",
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("%s = %q, want %q", k, got[k], v)
+		}
+	}
+
+	plain, err := Parse([]byte("schema = 1\nname = \"p\"\ntools = [\"nmap\"]\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := plain.privilegeRows(dir, resolve)
+	if len(rows) != 3 || rows[0][1] != "none" || rows[2][1] != "allow" {
+		t.Errorf("no-VPN rows = %v, want caps/devices none and egress allow only", rows)
 	}
 }
