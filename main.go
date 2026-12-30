@@ -16,6 +16,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/BurntSushi/toml"
 )
@@ -438,6 +439,19 @@ func absPath(p string) string {
 	return abs
 }
 
+// exitWith ends a command that ran something in an env. A command that exited
+// non-zero passes its status through silently: it has already said why, and a script
+// needs `spawn exec env false` to fail exactly as false does.
+func exitWith(err error) {
+	if err == nil {
+		return
+	}
+	if code, ok := exitCode(err); ok {
+		os.Exit(code)
+	}
+	die(err)
+}
+
 func die(err error) {
 	fmt.Fprintln(os.Stderr, "spawn:", err)
 	os.Exit(1)
@@ -594,9 +608,49 @@ func main() {
 		if err := requireDeps(depNix, depPodman); err != nil {
 			die(err)
 		}
-		if err := upTarget(resolveTarget(args)); err != nil {
+		exitWith(upTarget(resolveTarget(args)))
+	case "exec":
+		if err := requireDeps(depNix, depPodman); err != nil {
 			die(err)
 		}
+		var timeout time.Duration
+		for len(args) > 0 && (args[0] == "--timeout" || strings.HasPrefix(args[0], "--timeout=")) {
+			v, ok := strings.CutPrefix(args[0], "--timeout=")
+			args = args[1:]
+			if !ok && len(args) > 0 {
+				v, args = args[0], args[1:]
+			}
+			d, err := time.ParseDuration(v)
+			if err != nil || d <= 0 {
+				die(fmt.Errorf("--timeout %q is not a duration like 90s or 5m", v))
+			}
+			timeout = d
+		}
+		if len(args) > 1 && args[1] == "--" {
+			args = append(args[:1], args[2:]...)
+		}
+		if len(args) < 2 {
+			fmt.Fprintln(os.Stderr, "usage: spawn exec [--timeout 90s] <env> [--] <command> [args...]")
+			os.Exit(2)
+		}
+		exitWith(execEnv(args[0], args[1:], timeout))
+	case "ip":
+		if err := requireDeps(depPodman); err != nil {
+			die(err)
+		}
+		env := arg1(args, "ip")
+		if err := validEnvName(env); err != nil {
+			die(err)
+		}
+		prof := inspect(env, `{{index .Config.Labels "spawn.profile"}}`)
+		if prof == "" {
+			die(fmt.Errorf("no env named %q", env))
+		}
+		ip := vpnIP(env, prof)
+		if ip == "" {
+			die(fmt.Errorf("%s has no VPN address (no tunnel, not up yet, or the env is stopped)", env))
+		}
+		fmt.Println(ip)
 	case "doctor":
 		path, _ := manifestArg(args)
 		// Unlike the other commands, doctor is useful with no manifest at all.
