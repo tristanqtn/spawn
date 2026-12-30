@@ -160,6 +160,7 @@ fail without them. The two scripted suites are listed at the end.
 | `TestTunnelAddrPicksTheVPNInterface` | `spawn ip` / `SPAWN_VPN_IP` read tun0 or wg0's address, never eth0's, and nothing before the tunnel has one |
 | `TestExecArgsStreamTimeoutAndVPNIP` | a command runs line-buffered under the pid wrapper, with `--timeout` and `SPAWN_VPN_IP`; a shell gets a tty and none of it |
 | `TestExecWrapperKeepsStdinAndStatus` | the wrapper keeps piped stdin, passes the exit status through, and removes its pid file |
+| `TestCpArgsNeedExactlyOneEnvSide` | `spawn cp` maps `env:/path` to the container, in either direction, and refuses zero or two env sides, relative env paths and names that are paths |
 | `TestCompletionScripts` | each shell delegates to `__complete` and documents its install |
 | `TestCompletionCandidates` | per-command candidates, including `--purge` and `--names` |
 | `TestOnlyZshAsksForDescriptions` | bash and fish never receive descriptions |

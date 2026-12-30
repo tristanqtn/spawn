@@ -26,6 +26,7 @@ var commands = map[string]string{
 	"ls":         "list envs",
 	"stop":       "stop an env, keeping its rootfs",
 	"rm":         "destroy one or more envs and their rootfs",
+	"cp":         "copy a file into or out of a running env (env:/path)",
 	"diff":       "show every file the env changed",
 	"audit":      "show which destinations the egress policy refused",
 	"mcp":        "serve MCP over stdio, so an agent can run its own envs",
@@ -44,7 +45,7 @@ var commands = map[string]string{
 
 // commandOrder is the order the help screen uses: roughly the order a new user meets
 // them, not alphabetical.
-var commandOrder = []string{"init", "up", "exec", "ip", "ls", "stop", "rm", "diff", "audit", "snapshot",
+var commandOrder = []string{"init", "up", "exec", "ip", "ls", "stop", "rm", "cp", "diff", "audit", "snapshot",
 	"snapshots", "restore", "fork", "export", "import", "check", "smoke", "doctor", "mcp", "profiles", "completion",
 	"version", "help"}
 

@@ -685,6 +685,16 @@ func main() {
 		}
 		tb.print()
 		fmt.Printf("\n%d file(s) changed\n", len(ch))
+	case "cp":
+		if err := requireDeps(depPodman); err != nil {
+			die(err)
+		}
+		if len(args) != 2 {
+			die(fmt.Errorf("usage: spawn cp <host-path> <env>:/path, or spawn cp <env>:/path <host-path>"))
+		}
+		if err := cpEnv(args[0], args[1]); err != nil {
+			die(err)
+		}
 	case "export":
 		if err := requireDeps(depPodman); err != nil {
 			die(err)
