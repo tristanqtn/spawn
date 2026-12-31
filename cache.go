@@ -9,10 +9,11 @@ import (
 // The binary cache for what spawn builds itself: the pkgs/ overrides (hashcat, neo4j)
 // are not on cache.nixos.org, so without it every machine compiles them on a first
 // `spawn up`. .github/workflows/cache.yml fills it weekly from main. Empty means no
-// cache: nothing is added to nix's configuration.
+// cache: nothing is added to nix's configuration. The key is Cachix-managed; it comes
+// from https://app.cachix.org/api/v1/cache/spawn.
 var (
-	cacheURL = ""
-	cacheKey = ""
+	cacheURL = "https://spawn.cachix.org"
+	cacheKey = "spawn.cachix.org-1:0SanXQJpDoV2IsnXwYXAM4rTFBklXPjOBRl8qp7BknA="
 )
 
 // cacheConfig is appended to NIX_CONFIG. The daemon only uses an extra substituter
