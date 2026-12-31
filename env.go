@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 )
 
 // A multi-user nix install puts its daemon socket here. The socket's DIRECTORY is
@@ -173,6 +174,11 @@ func postStart(m *Manifest, prof string) error {
 }
 
 func up(m *Manifest, manifestPath string, cmd []string) error {
+	return upRun(m, manifestPath, cmd, 0)
+}
+
+// upRun is up with a time limit on the command, for `spawn exec --timeout`.
+func upRun(m *Manifest, manifestPath string, cmd []string, timeout time.Duration) error {
 	if err := m.validateHostPaths(filepath.Dir(manifestPath)); err != nil {
 		return err
 	}
@@ -255,16 +261,14 @@ func up(m *Manifest, manifestPath string, cmd []string) error {
 			return err
 		}
 	}
-	ex := []string{"exec", "-e", "PATH=" + prof + "/bin", "-w", m.workdir()}
-	if len(cmd) == 0 {
-		ex = append(ex, "-it", cname(m.Name), m.shellBin(prof))
-	} else {
-		// -i so a command can be piped into: `echo x | spawn up env.toml cat`.
-		// Without it podman does not attach stdin and the command reads EOF.
-		ex = append(ex, "-i", cname(m.Name))
-		ex = append(ex, cmd...)
+	r := execRun{env: m.Name, prof: prof, workdir: m.workdir(), shell: m.shellBin(prof),
+		cmd: cmd, timeout: timeout}
+	// The tunnel connects in the background; a command started before it has an
+	// address races it, so every scripted run used to begin with a wait loop.
+	if m.VPN.declared() {
+		r.vpnIP = waitForTunnel(m.Name, prof)
 	}
-	return podmanIO(ex...)
+	return r.run()
 }
 
 // envRecord is one env as podman reports it.

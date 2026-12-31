@@ -57,7 +57,7 @@ func TestAttachNeedsARecordedProfile(t *testing.T) {
 	if _, err := exec.LookPath("podman"); err != nil {
 		t.Skip("podman not on PATH")
 	}
-	err := attach("spawn-nonexistent-env-xyz", nil)
+	err := attach("spawn-nonexistent-env-xyz", nil, 0)
 	if err == nil {
 		t.Fatal("attaching to a container that does not exist should fail")
 	}
@@ -116,7 +116,7 @@ func TestAttachRunsWithoutTheManifest(t *testing.T) {
 	if err := stop(m.Name); err != nil {
 		t.Fatal(err)
 	}
-	if err := attach(m.Name, []string{"true"}); err != nil {
+	if err := attach(m.Name, []string{"true"}, 0); err != nil {
 		t.Fatal("attach did not start a stopped env:", err)
 	}
 	if inspect(m.Name, "{{.State.Running}}") != "true" {

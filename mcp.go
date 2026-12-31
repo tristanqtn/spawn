@@ -356,8 +356,11 @@ func callTool(name string, raw json.RawMessage) (string, bool) {
 		if prof == "" {
 			return fmt.Sprintf("no environment named %q; create it with spawn_create", a.Name), true
 		}
-		out, err := podmanOut("exec", "-e", "PATH="+prof+"/bin", "-w", "/root",
-			cname(a.Name), prof+"/bin/bash", "-lc", a.Command)
+		ex := []string{"exec", "-e", "PATH=" + prof + "/bin", "-w", "/root"}
+		if ip := vpnIP(a.Name, prof); ip != "" {
+			ex = append(ex, "-e", "SPAWN_VPN_IP="+ip)
+		}
+		out, err := podmanOut(append(ex, cname(a.Name), prof+"/bin/bash", "-lc", a.Command)...)
 		if err != nil {
 			// The command's own failure is information, not a server error.
 			return fmt.Sprintf("command failed: %v\n%s", err, out), false
