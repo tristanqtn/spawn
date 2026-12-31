@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -51,5 +53,30 @@ func TestCheckWithoutNixExplainsItself(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "nix") {
 		t.Errorf("the error should name nix:\n%s", err)
+	}
+}
+
+// nix writes progress to stderr ("unpacking 'github:NixOS/nixpkgs/...'" on a cold
+// fetcher cache). Mixed into the result, it became the derivation path `spawn check`
+// printed, and the cache workflow tried to build "unpacking" as a flake.
+func TestCheckReturnsOnlyTheDerivationPath(t *testing.T) {
+	bin := t.TempDir()
+	fake := filepath.Join(bin, "nix")
+	script := "#!/bin/sh\necho \"unpacking 'github:NixOS/nixpkgs/abc' into the Git cache...\" >&2\n" +
+		"[ -n \"$FAIL\" ] && { echo 'error: attribute missing' >&2; exit 1; }\nprintf /nix/store/x-spawn-x.drv\n"
+	if err := os.WriteFile(fake, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	m, err := Parse([]byte("schema = 1\nname = \"x\"\ntools = [\"nmap\"]"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if drv, err := m.check(); err != nil || drv != "/nix/store/x-spawn-x.drv" {
+		t.Errorf("check() = %q, %v; want only the path", drv, err)
+	}
+	t.Setenv("FAIL", "1")
+	if _, err := m.check(); err == nil || !strings.Contains(err.Error(), "attribute missing") {
+		t.Errorf("a failed eval should show nix's stderr, got %v", err)
 	}
 }
