@@ -569,6 +569,9 @@ func main() {
 		if len(m.Persist) > 0 {
 			t.add("persist", strings.Join(m.Persist, ", "))
 		}
+		for _, r := range m.privilegeRows(filepath.Dir(absPath(path)), nil) {
+			t.add(r[0], r[1])
+		}
 		// An override means this env is not running stock nixpkgs. Say so: it is the
 		// kind of thing that should never be a surprise when a result is disputed.
 		if ov := m.overriddenBy(); len(ov) > 0 {
