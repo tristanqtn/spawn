@@ -70,6 +70,7 @@ spawn exec [--timeout 5m] <env> -- <cmd>   # run one command: streamed, exits wi
 spawn ip <env>                # the env's VPN address (also $SPAWN_VPN_IP inside)
 spawn check [manifest]        # evaluate it and show the effective privileges; downloads nothing
 spawn ls | stop | rm [--purge]
+spawn cp <file> <env>:/path    # stage a file in a running env, or pull one out (env:/path <file>)
 spawn profiles                # the built-in suites
 spawn smoke <suite>           # prove every tool in a suite runs
 spawn diff | snapshot | snapshots | restore | fork
