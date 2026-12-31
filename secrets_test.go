@@ -1,11 +1,13 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestParseSecretSpecs(t *testing.T) {
@@ -51,8 +53,10 @@ func TestSecretReachesEnvButLeaksNowhere(t *testing.T) {
 		}
 	}
 
-	// A value distinctive enough that finding it anywhere is unambiguous.
-	const canary = "spawn-canary-6f2b9d4e-do-not-leak"
+	// A value distinctive enough that finding it anywhere is unambiguous. Made at
+	// run time: as a literal it sits in this file, which `nix build` of the flake
+	// copies into /nix/store, and the grep below would find it there.
+	canary := fmt.Sprintf("spawn-canary-%x-do-not-leak", time.Now().UnixNano())
 	dir := t.TempDir()
 
 	// Encrypt it for real: a plaintext file would not exercise the decrypt path.
