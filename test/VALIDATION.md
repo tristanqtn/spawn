@@ -143,6 +143,7 @@ fail without them. The two scripted suites are listed at the end.
 |---|---|
 | `TestMissingDependencyIsActionable` | names the tool, how to install it, and `spawn doctor` |
 | `TestCheckWithoutNixExplainsItself` | never an empty reason |
+| `TestCheckReturnsOnlyTheDerivationPath` | `spawn check`'s derivation is nix's stdout alone; stderr progress stays out of it, and shows only when the eval fails |
 | `TestFsTypeOf` | longest-prefix mount matching, missing paths resolved |
 | `TestUnusableRootfsFS` | drvfs/9p rejected, ext4/btrfs/xfs accepted |
 | `TestCacheConfigOnlyWhenComplete` | no binary cache settings reach nix unless both the cache URL and its key are set |

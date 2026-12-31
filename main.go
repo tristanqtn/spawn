@@ -7,6 +7,7 @@
 package main
 
 import (
+	"bytes"
 	"embed"
 	"fmt"
 	"os"
@@ -397,11 +398,17 @@ func (m *Manifest) build() (string, error) {
 // is what surfaces a bad attribute name, an unfree licence or an insecure package,
 // so this is the cheap gate for a suite that would otherwise cost GBs to discover.
 func (m *Manifest) check() (string, error) {
-	out, err := nixCmd("eval", "--impure", "--raw", "--expr", "("+m.expr()+").drvPath").CombinedOutput()
+	// The path is stdout alone: nix also writes progress to stderr ("unpacking
+	// 'github:NixOS/nixpkgs/...'" on a cold fetcher cache), which is only worth
+	// showing when the eval fails.
+	var stderr bytes.Buffer
+	c := nixCmd("eval", "--impure", "--raw", "--expr", "("+m.expr()+").drvPath")
+	c.Stderr = &stderr
+	out, err := c.Output()
 	if err != nil {
 		// With no output there is nothing to show, and reporting only "does not
 		// evaluate" blames the manifest for a missing nix.
-		if msg := strings.TrimSpace(string(out)); msg != "" {
+		if msg := strings.TrimSpace(stderr.String()); msg != "" {
 			return "", fmt.Errorf("%s", msg)
 		}
 		return "", fmt.Errorf("nix eval failed: %w", err)
