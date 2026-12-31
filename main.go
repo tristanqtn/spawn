@@ -774,8 +774,21 @@ func main() {
 		if purge {
 			args = args[1:]
 		}
-		if err := rm(arg1(args, "rm [--purge]"), purge); err != nil {
-			die(err)
+		if len(args) == 0 {
+			fmt.Fprintln(os.Stderr, "usage: spawn rm [--purge] <name>...")
+			os.Exit(2)
+		}
+		// One bad name must not spare the rest: remove what can be removed, report
+		// each failure, and fail overall if any did.
+		failed := false
+		for _, name := range args {
+			if err := rm(name, purge); err != nil {
+				fmt.Fprintln(os.Stderr, "spawn:", err)
+				failed = true
+			}
+		}
+		if failed {
+			os.Exit(1)
 		}
 	default:
 		fmt.Fprintf(os.Stderr, "spawn: unknown command %q\n\n", os.Args[1])

@@ -23,7 +23,7 @@ var commands = map[string]string{
 	"smoke":      "run every tool in a suite and report what works",
 	"ls":         "list envs",
 	"stop":       "stop an env, keeping its rootfs",
-	"rm":         "destroy an env and its rootfs",
+	"rm":         "destroy one or more envs and their rootfs",
 	"diff":       "show every file the env changed",
 	"audit":      "show which destinations the egress policy refused",
 	"mcp":        "serve MCP over stdio, so an agent can run its own envs",
@@ -145,10 +145,18 @@ func candidates(words []string) []string {
 		if len(words) == 1 {
 			return append([]string{"--purge:also delete persisted data"}, envNames("")...)
 		}
-		if len(words) == 2 && words[1] == "--purge" {
-			return envNames("")
+		// Several names may follow; offer only those not typed yet.
+		typed := map[string]bool{}
+		for _, w := range words[1:] {
+			typed[w] = true
 		}
-		return nil
+		var rest []string
+		for _, n := range envNames("") {
+			if !typed[n] {
+				rest = append(rest, n)
+			}
+		}
+		return rest
 	case "completion":
 		if len(words) > 1 {
 			return nil
