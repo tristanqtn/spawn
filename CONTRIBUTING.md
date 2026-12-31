@@ -177,7 +177,11 @@ debugging to establish.
 This is the most useful bug report the project can get, and it has its own shape:
 `spawn smoke <suite>` output, plus what the tool does when you run it by hand. The
 distinction between *packaged* and *working in a container* is the whole reason the
-smoke checks exist.
+smoke checks exist. The *Add a tool* and *Bug* issue forms ask for exactly what is
+needed.
+
+A sandbox escape, a secret leak or a way past the egress policy is not a bug report:
+report it privately, as [SECURITY.md](SECURITY.md) describes.
 
 ## Releasing
 

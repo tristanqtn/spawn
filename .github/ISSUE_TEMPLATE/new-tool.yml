@@ -1,0 +1,33 @@
+name: Add a tool
+description: Propose a tool for one of the built-in suites
+labels: ["enhancement"]
+body:
+  - type: input
+    id: suite
+    attributes:
+      label: Suite
+      description: The narrowest suite it fits (`spawn profiles` lists them). recon, creds, pivot, wifi and osint are composed by the engagement suites, so a tool added there reaches them too.
+      placeholder: recon
+    validations:
+      required: true
+  - type: input
+    id: attr
+    attributes:
+      label: nixpkgs attribute
+      description: Checked with `nix eval --raw nixpkgs#<attr>.name`, not a search aggregator.
+      placeholder: rustscan
+    validations:
+      required: true
+  - type: input
+    id: smoke
+    attributes:
+      label: Smoke command
+      description: A command that proves the tool runs, if `command -v <attr>` does not (a different binary name, or a library).
+      placeholder: rustscan --version
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it belongs
+      description: What it does that the suite cannot already do.
+    validations:
+      required: true
