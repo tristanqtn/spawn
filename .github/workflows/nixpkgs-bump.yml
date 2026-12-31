@@ -1,0 +1,63 @@
+name: nixpkgs-bump
+
+# Monthly: move the default nixpkgs pin to the head of nixos-unstable, drop what no
+# longer evaluates there, and open a pull request saying so. The suites otherwise age
+# in place: the pin is the lock, and nothing else moves it.
+#
+# The pull request changes main.go, so `spawn __changed` classifies it as engine: every
+# suite is smoked and a maintainer merges it. That is deliberate. A new pin changes
+# every tool in every env at once, and a green smoke proves the tools start, not that
+# nothing hostile came with them.
+#
+# A pull request opened with the default GITHUB_TOKEN does not trigger ci.yml, so the
+# required checks would never report. Set a BUMP_TOKEN secret (a fine-grained token
+# with contents and pull-requests write on this repository) to have CI run on its own;
+# without it, close and reopen the pull request to start CI.
+on:
+  schedule:
+    - cron: "0 5 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: nixpkgs-bump
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          token: ${{ secrets.BUMP_TOKEN || secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: "1.26"
+          check-latest: true
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+      - id: bump
+        run: bash .github/nixpkgs-bump.sh | tee -a "$GITHUB_OUTPUT"
+      - name: open the pull request
+        if: steps.bump.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.BUMP_TOKEN || secrets.GITHUB_TOKEN }}
+          REV: ${{ steps.bump.outputs.rev }}
+        run: |
+          branch="bot/nixpkgs-${REV:0:7}"
+          if git ls-remote --exit-code origin "refs/heads/$branch" >/dev/null; then
+            echo "$branch already exists; nothing to do"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -am "Bump the default nixpkgs pin to ${REV:0:7}"
+          git push origin "$branch"
+          gh pr create --base main --head "$branch" \
+            --title "Bump the default nixpkgs pin to ${REV:0:7}" --body-file bump-body.md
