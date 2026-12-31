@@ -88,6 +88,7 @@ fail without them. The two scripted suites are listed at the end.
 | `TestParseEndpointsWireGuard` | `Endpoint` parsed, peerless and portless configs rejected |
 | `TestParseEndpointsRejectsIPv6Only` | an IPv6-only endpoint errors rather than silently never matching |
 | `TestPinRemotesRewritesHostToPinnedIP` | the staged config names the endpoint by the pinned IP, so the env never resolves a name DNS cannot reach; literal IPs untouched |
+| `TestPrivilegeRowsShowPolicyAndEndpoint` | `spawn check` shows the effective caps, devices, egress mode and allow-list, kill switch, and the pinned VPN endpoint |
 | `TestNetupScriptAppliesPolicyBeforeConnecting` | policy precedes the tunnel; failures abort |
 | `TestNetupScriptPinsEndpointBeforeDefault` | routeAll pins the VPN peer to the uplink before taking the default, so the tunnel's own packets don't recurse into it; `route_all = false` takes no default |
 | `TestNetupScriptUsesNoUninstalledTools` | no sed/grep/pgrep/awk/cut/tr |
