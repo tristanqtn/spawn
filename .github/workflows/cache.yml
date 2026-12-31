@@ -1,0 +1,66 @@
+# Fills the binary cache with what spawn builds itself. The pkgs/ overrides (hashcat,
+# neo4j) are not on cache.nixos.org, so without this every machine compiles them on a
+# first `spawn up`. Weekly, and only from main: whoever can push here can serve any
+# store path to every spawn user, so a pull request never gets near the token.
+#
+# Needs the CACHIX_CACHE variable (the cache's name) and the CACHIX_AUTH_TOKEN secret;
+# with no CACHIX_CACHE it does nothing. A week with no pin or override change builds
+# nothing new and pushes nothing, which is expected.
+name: cache
+
+on:
+  schedule:
+    - cron: "0 3 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  suites:
+    if: github.ref == 'refs/heads/main' && vars.CACHIX_CACHE != ''
+    runs-on: ubuntu-latest
+    outputs:
+      names: ${{ steps.names.outputs.names }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.26"
+          check-latest: true
+      - id: names
+        run: echo "names=$(go run . profiles --names | jq -Rnc '[inputs]')" >> "$GITHUB_OUTPUT"
+
+  # One job per suite: a runner's disk does not hold every closure at once.
+  push:
+    needs: suites
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(needs.suites.outputs.names) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.26"
+          check-latest: true
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+      # Daemon mode pushes what this job builds, not what it substitutes, so only the
+      # paths cache.nixos.org does not have go up.
+      - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
+        with:
+          name: ${{ vars.CACHIX_CACHE }}
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      - run: go build -o /usr/local/bin/spawn .
+      - name: build ${{ matrix.suite }}
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: |
+          printf 'schema = 1\nname = "cache-%s"\nprofiles = ["%s"]\n' "$SUITE" "$SUITE" > "$RUNNER_TEMP/m.toml"
+          drv=$(spawn check "$RUNNER_TEMP/m.toml" | awk '$1 == "derivation" { print $2 }')
+          test -n "$drv"
+          nix build --no-link "$drv^*"

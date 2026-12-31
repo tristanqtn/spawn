@@ -368,7 +368,7 @@ func (m *Manifest) nixPaths() string {
 
 func nixCmd(args ...string) *exec.Cmd {
 	c := exec.Command("nix", args...)
-	c.Env = append(os.Environ(), "NIX_CONFIG=experimental-features = nix-command flakes")
+	c.Env = append(os.Environ(), "NIX_CONFIG=experimental-features = nix-command flakes"+cacheConfig())
 	return c
 }
 

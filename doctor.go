@@ -120,6 +120,19 @@ func doctor(manifestPath string) error {
 		} else {
 			add("nix daemon", ok, "socket present, so nix works inside an env")
 		}
+		if cacheConfig() != "" {
+			// Without spawn's cache settings: those would show up as if the host had them.
+			c := exec.Command("nix", "show-config")
+			c.Env = append(os.Environ(), "NIX_CONFIG=experimental-features = nix-command")
+			conf, _ := c.Output()
+			if cacheTrusted(string(conf), currentUser()) {
+				add("binary cache", ok, "%s", cacheURL)
+			} else {
+				add("binary cache", warn,
+					"not trusted, so hashcat and neo4j build from source on a first up. In /etc/nix/nix.conf, then restart nix-daemon: "+
+						"extra-trusted-substituters = %s and extra-trusted-public-keys = %s", cacheURL, cacheKey)
+			}
+		}
 	}
 
 	// --- where envs are stored ---------------------------------------------------

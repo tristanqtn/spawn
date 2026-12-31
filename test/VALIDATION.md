@@ -145,6 +145,8 @@ fail without them. The two scripted suites are listed at the end.
 | `TestCheckWithoutNixExplainsItself` | never an empty reason |
 | `TestFsTypeOf` | longest-prefix mount matching, missing paths resolved |
 | `TestUnusableRootfsFS` | drvfs/9p rejected, ext4/btrfs/xfs accepted |
+| `TestCacheConfigOnlyWhenComplete` | no binary cache settings reach nix unless both the cache URL and its key are set |
+| `TestCacheTrusted` | doctor's binary-cache row: a trusted user, or a listed cache with a trusted key; a listed cache alone is not enough |
 | `TestShortRev` | 40-char revisions abbreviated, branch names left alone |
 | `TestLimitField` | the cgroup controller maps to the manifest field name |
 
