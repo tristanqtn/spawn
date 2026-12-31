@@ -19,6 +19,8 @@ import (
 var commands = map[string]string{
 	"init":       "write a manifest and editable dotfiles here (--engagement for a pentest one)",
 	"up":         "build an env and enter it, by manifest or by name",
+	"exec":       "run a command in an env, streamed, with --timeout; exits with its status",
+	"ip":         "print an env's VPN address",
 	"check":      "evaluate a manifest without building",
 	"smoke":      "run every tool in a suite and report what works",
 	"ls":         "list envs",
@@ -42,7 +44,7 @@ var commands = map[string]string{
 
 // commandOrder is the order the help screen uses: roughly the order a new user meets
 // them, not alphabetical.
-var commandOrder = []string{"init", "up", "ls", "stop", "rm", "diff", "audit", "snapshot",
+var commandOrder = []string{"init", "up", "exec", "ip", "ls", "stop", "rm", "diff", "audit", "snapshot",
 	"snapshots", "restore", "fork", "export", "import", "check", "smoke", "doctor", "mcp", "profiles", "completion",
 	"version", "help"}
 
@@ -127,7 +129,7 @@ func candidates(words []string) []string {
 			return nil
 		}
 		return envNames("running")
-	case "diff", "audit", "snapshot", "snapshots", "fork", "export":
+	case "diff", "audit", "snapshot", "snapshots", "fork", "export", "ip":
 		if len(words) > 1 {
 			return nil
 		}
@@ -170,6 +172,15 @@ func candidates(words []string) []string {
 			return nil
 		}
 		return append(envNames(""), manifestsHere()...)
+	case "exec":
+		// The env, optionally after --timeout D; the command is the shell's business.
+		if len(words) == 1 {
+			return append([]string{"--timeout:kill the command after this long (90s, 5m)"}, envNames("")...)
+		}
+		if len(words) == 3 && words[1] == "--timeout" {
+			return envNames("")
+		}
+		return nil
 	case "check", "doctor":
 		if len(words) > 1 {
 			return nil

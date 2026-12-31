@@ -15,12 +15,14 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 )
 
 type target struct {
 	manifest string   // path to a manifest, when there is one
 	env      string   // an existing env name, when X named one
 	cmd      []string // what to run inside
+	timeout  time.Duration
 }
 
 // resolveTarget interprets the arguments to `spawn up`.
@@ -50,7 +52,7 @@ func envExists(name string) bool {
 // attach enters an existing env without its manifest. The container records the
 // profile it was built from, so this needs no nix build at all -- which also makes it
 // the fast path for "give me a shell in the box I already have".
-func attach(name string, cmd []string) error {
+func attach(name string, cmd []string, timeout time.Duration) error {
 	prof := inspect(name, `{{index .Config.Labels "spawn.profile"}}`)
 	if prof == "" {
 		return fmt.Errorf("env %q has no recorded profile; it was not created by this spawn", name)
@@ -64,46 +66,40 @@ func attach(name string, cmd []string) error {
 			return err
 		}
 	}
-	ex := []string{"exec", "-e", "PATH=" + prof + "/bin", "-w", "/root"}
-	if len(cmd) == 0 {
-		ex = append(ex, "-it", cname(name), shell)
-	} else {
-		ex = append(ex, "-i", cname(name))
-		ex = append(ex, cmd...)
-	}
-	return podmanIO(ex...)
+	return execRun{env: name, prof: prof, workdir: "/root", shell: shell, cmd: cmd,
+		vpnIP: vpnIP(name, prof), timeout: timeout}.run()
 }
 
 // upTarget runs `spawn up` for a resolved target.
 func upTarget(t target) error {
 	if t.env == "" {
-		return up(load(t.manifest), absPath(t.manifest), t.cmd)
+		return upRun(load(t.manifest), absPath(t.manifest), t.cmd, t.timeout)
 	}
 	// Named an existing env: prefer its manifest so the env still matches what was
 	// declared, and fall back to attaching when the manifest is gone.
 	mpath := inspect(t.env, `{{index .Config.Labels "spawn.manifest"}}`)
 	if mpath == "" {
-		return attach(t.env, t.cmd)
+		return attach(t.env, t.cmd, t.timeout)
 	}
 	if _, err := os.Stat(mpath); err != nil {
 		fmt.Fprintf(os.Stderr, "spawn: %s is gone, attaching to the existing env instead\n", mpath)
-		return attach(t.env, t.cmd)
+		return attach(t.env, t.cmd, t.timeout)
 	}
 	b, err := os.ReadFile(mpath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "spawn: cannot read %s, attaching to the existing env instead\n", mpath)
-		return attach(t.env, t.cmd)
+		return attach(t.env, t.cmd, t.timeout)
 	}
 	m, err := Parse(b)
 	if err != nil {
 		// A manifest edited into an invalid state should not strand the user outside
 		// a box that is running right now.
 		fmt.Fprintf(os.Stderr, "spawn: %s: %s\n       attaching to the existing env instead\n", mpath, err)
-		return attach(t.env, t.cmd)
+		return attach(t.env, t.cmd, t.timeout)
 	}
 	if m.Name != t.env {
 		return fmt.Errorf("%s declares name = %q, but it is recorded as env %q; "+
 			"run spawn rm %s or fix the manifest", mpath, m.Name, t.env, t.env)
 	}
-	return up(m, mpath, t.cmd)
+	return upRun(m, mpath, t.cmd, t.timeout)
 }
