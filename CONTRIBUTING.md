@@ -88,6 +88,12 @@ cannot reconstruct later.
 An override is debt. `spawn check` names the ones a manifest is using, out loud, on
 purpose.
 
+An override is also not on cache.nixos.org, so every machine would compile it. The
+weekly `cache.yml` workflow builds every suite from `main` and pushes what it had to
+build to the project's Cachix cache (`cacheURL` and `cacheKey` in `cache.go`); `spawn up`
+offers that cache to nix, and `spawn doctor` says what to add to `nix.conf` if the
+daemon does not trust it yet.
+
 **An override waits for a maintainer**, unlike a suite edit. A fragment is arbitrary
 nix, evaluated `--impure` on every user's machine at `spawn up`, outside any container:
 it can read host files at evaluation time and fetch from anywhere, and no smoke check
