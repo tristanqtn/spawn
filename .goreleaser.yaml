@@ -97,3 +97,47 @@ release:
     `SHA256SUMS`, and put `spawn` on your PATH — or install the `.deb` / `.rpm`
     (`apt install ./spawn_…deb`, `dnf install ./spawn_…rpm`). Then run `spawn doctor`. Every asset carries a build provenance attestation:
     `gh attestation verify <file> --repo tristanqtn/spawn`.
+
+# Two more channels, each updated by the release itself and skipped while its secret
+# is not set, so a release never fails for want of one; pre-releases go to neither.
+# Linuxbrew: a cask in tristanqtn/homebrew-tap, pushed with HOMEBREW_TAP_TOKEN (a
+# token that can write to that repository). AUR: spawn-bin, pushed over SSH with AUR_KEY (the private key of
+# the AUR account that owns the package).
+homebrew_casks:
+  - name: spawn
+    ids: [spawn]
+    repository:
+      owner: tristanqtn
+      name: homebrew-tap
+      token: '{{ index .Env "HOMEBREW_TAP_TOKEN" }}'
+    homepage: https://github.com/tristanqtn/spawn
+    description: Declarative, disposable environments built with nix and run in rootless podman
+    skip_upload: '{{ if and (index .Env "HOMEBREW_TAP_TOKEN") (not .Prerelease) }}false{{ else }}true{{ end }}'
+    binaries: [spawn]
+    completions:
+      bash: completions/spawn.bash
+      zsh: completions/_spawn
+      fish: completions/spawn.fish
+
+aurs:
+  - name: spawn-bin
+    ids: [spawn]
+    homepage: https://github.com/tristanqtn/spawn
+    description: Declarative, disposable environments built with nix and run in rootless podman
+    license: MIT
+    maintainers: [tristanqtn]
+    private_key: '{{ index .Env "AUR_KEY" }}'
+    git_url: ssh://aur@aur.archlinux.org/spawn-bin.git
+    skip_upload: '{{ if and (index .Env "AUR_KEY") (not .Prerelease) }}false{{ else }}true{{ end }}'
+    provides: [spawn]
+    conflicts: [spawn]
+    optdepends:
+      - "podman: runs the envs"
+    package: |
+      # pkgver spells a pre-release's dashes as underscores; the directory does not.
+      cd "${srcdir}"/spawn_*_linux_*/
+      install -Dm755 spawn "${pkgdir}/usr/bin/spawn"
+      install -Dm644 completions/spawn.bash "${pkgdir}/usr/share/bash-completion/completions/spawn"
+      install -Dm644 completions/_spawn "${pkgdir}/usr/share/zsh/site-functions/_spawn"
+      install -Dm644 completions/spawn.fish "${pkgdir}/usr/share/fish/vendor_completions.d/spawn.fish"
+      install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/spawn/LICENSE"

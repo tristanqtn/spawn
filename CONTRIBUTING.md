@@ -218,8 +218,14 @@ attestation for each asset. A tag with a suffix, such as `v0.2.0-rc.1`, becomes 
 pre-release. The release notes are GitHub's own, one line per pull request merged since
 the previous tag, which is one more reason to keep pull request titles readable.
 
+The Homebrew cask (in `tristanqtn/homebrew-tap`) and the AUR package (`spawn-bin`) are
+updated by the same release, each only when its secret is set: `HOMEBREW_TAP_TOKEN`, a
+fine-grained token with contents write on the tap repository, and `AUR_KEY`, the
+private SSH key (no passphrase) registered on the AUR account that owns `spawn-bin`.
+Without them the release still ships everything else.
+
 To see exactly what a release would contain without publishing anything:
 
 ```sh
-goreleaser release --snapshot --clean   # everything lands in dist/
+goreleaser release --snapshot --clean   # everything lands in dist/, cask and PKGBUILD included
 ```

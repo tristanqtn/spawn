@@ -61,6 +61,13 @@ nix run github:tristanqtn/spawn -- doctor
 nix profile install github:tristanqtn/spawn   # or github:tristanqtn/spawn/v<version>
 ```
 
+With Homebrew on Linux, or from the AUR:
+
+```sh
+brew install --cask tristanqtn/tap/spawn
+yay -S spawn-bin
+```
+
 The packages and the flake also install shell completion. Every asset has a build provenance
 attestation: `gh attestation verify <file> --repo tristanqtn/spawn`. From source:
 `go install github.com/tristanqtn/spawn@latest`.
