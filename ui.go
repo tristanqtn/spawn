@@ -12,7 +12,9 @@ import (
 	"io"
 	"os"
 	"strings"
+	"syscall"
 	"unicode/utf8"
+	"unsafe"
 )
 
 // ANSI attributes, emptied when the output is not an interactive terminal.
@@ -40,8 +42,15 @@ func colorOK() bool {
 	if os.Getenv("CLICOLOR_FORCE") != "" {
 		return true
 	}
-	fi, err := os.Stdout.Stat()
-	return err == nil && fi.Mode()&os.ModeCharDevice != 0
+	return isTerminal(os.Stdout)
+}
+
+// isTerminal asks the tty driver, not the file mode: /dev/null is a character device
+// too. spawn builds for Linux only, so TCGETS is enough and needs no dependency.
+func isTerminal(f *os.File) bool {
+	var t syscall.Termios
+	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), syscall.TCGETS, uintptr(unsafe.Pointer(&t)))
+	return errno == 0
 }
 
 func (p palette) paint(attr, s string) string {
