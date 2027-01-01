@@ -17,7 +17,6 @@ import (
 	"runtime"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/BurntSushi/toml"
 )
@@ -623,27 +622,15 @@ func main() {
 		if err := requireDeps(depNix, depPodman); err != nil {
 			die(err)
 		}
-		var timeout time.Duration
-		for len(args) > 0 && (args[0] == "--timeout" || strings.HasPrefix(args[0], "--timeout=")) {
-			v, ok := strings.CutPrefix(args[0], "--timeout=")
-			args = args[1:]
-			if !ok && len(args) > 0 {
-				v, args = args[0], args[1:]
-			}
-			d, err := time.ParseDuration(v)
-			if err != nil || d <= 0 {
-				die(fmt.Errorf("--timeout %q is not a duration like 90s or 5m", v))
-			}
-			timeout = d
+		env, cmd, timeout, err := execArgs(args)
+		if err != nil {
+			die(err)
 		}
-		if len(args) > 1 && args[1] == "--" {
-			args = append(args[:1], args[2:]...)
-		}
-		if len(args) < 2 {
+		if env == "" || len(cmd) == 0 {
 			fmt.Fprintln(os.Stderr, "usage: spawn exec [--timeout 90s] <env> [--] <command> [args...]")
 			os.Exit(2)
 		}
-		exitWith(execEnv(args[0], args[1:], timeout))
+		exitWith(execEnv(env, cmd, timeout))
 	case "ip":
 		if err := requireDeps(depPodman); err != nil {
 			die(err)
