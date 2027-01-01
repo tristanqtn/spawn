@@ -252,10 +252,16 @@ uplink_default() { # tunnel-iface
 
 `
 
+// --mssfix caps TCP segments so an encapsulated packet is at most 1400 bytes. openvpn's
+// default assumes a 1500-byte path: on a real one of 1480 (a tunnelled or PPPoE uplink)
+// the handshake passed, TCP connected, and then no reply larger than ~1386 bytes ever
+// arrived -- openvpn logged EMSGSIZE Path-MTU=1480 and carried on. HTB pushes
+// tun-mtu 1500 with no mssfix, so this is the common case, not an edge one. It comes
+// before --config so a config that sets its own mssfix still wins.
 const openvpnTemplate = `if iface_exists %s; then
   echo "spawn: %s already exists, leaving it alone"
 else
-  openvpn --config %s --dev %s --daemon --log %s/openvpn.log --script-security 1 \
+  openvpn --mssfix 1400 mtu --config %s --dev %s --daemon --log %s/openvpn.log --script-security 1 \
     || { echo 'spawn: openvpn failed to start' >&2; exit 1; }
 fi
 `
