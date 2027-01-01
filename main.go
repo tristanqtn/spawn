@@ -31,8 +31,8 @@ var version = "dev"
 // next month, and rebuilding identically months later is the whole point. This
 // constant IS the lock -- it moves when spawn is upgraded, not when nixpkgs is, so a
 // manifest with no nixpkgs field still pins. Override per manifest to pick another.
-// nixos-unstable as of 2026-11-12.
-const defaultNixpkgs = "github:NixOS/nixpkgs/d5cc6833999746cffdfe0598f7bc801a57b887a9"
+// nixos-unstable as of 2027-01-01.
+const defaultNixpkgs = "github:NixOS/nixpkgs/0a961f2ba865a8881a7689536f72d7a37a9b0c9b"
 
 // With no base image there is no /bin/sh and no /etc/ssl, so every env gets a
 // userland. cacert is not optional: without it every TLS client in the env fails.

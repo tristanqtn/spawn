@@ -4,7 +4,7 @@ import "testing"
 
 func TestShortRev(t *testing.T) {
 	for ref, want := range map[string]string{
-		"github:NixOS/nixpkgs/d5cc6833999746cffdfe0598f7bc801a57b887a9": "d5cc683",
+		"github:NixOS/nixpkgs/0a961f2ba865a8881a7689536f72d7a37a9b0c9b": "0a961f2",
 		"github:NixOS/nixpkgs/nixos-unstable":                           "nixos-unstable",
 		"github:NixOS/nixpkgs/abc":                                      "abc",
 		"flake:local":                                                   "flake:local",
