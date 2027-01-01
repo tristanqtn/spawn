@@ -109,7 +109,7 @@ func TestNetupScriptPolicyOnly(t *testing.T) {
 	if !strings.Contains(s, "nft -f "+nftFile) || !strings.HasSuffix(s, "exit 0\n") {
 		t.Errorf("policy-only script:\n%s", s)
 	}
-	if strings.Contains(s, "openvpn --config") || strings.Contains(s, "wg setconf") {
+	if strings.Contains(s, "openvpn ") || strings.Contains(s, "wg setconf") {
 		t.Error("policy-only script starts a tunnel")
 	}
 }

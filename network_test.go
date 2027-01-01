@@ -277,7 +277,7 @@ func TestNetupScriptAppliesPolicyBeforeConnecting(t *testing.T) {
 	m := mustParse(t, "schema = 1\nname = \"x\"\ntools = [\"nmap\"]\n"+
 		"[vpn]\nkind = \"openvpn\"\nconfig = \"./lab.ovpn\"\n")
 	s := m.netupScript("/nix/store/p", []endpoint{{ip: "203.0.113.7", port: 1194, proto: "udp"}})
-	nft, ovpn := strings.Index(s, "nft -f"), strings.Index(s, "openvpn --config")
+	nft, ovpn := strings.Index(s, "nft -f"), strings.Index(s, "openvpn --mssfix 1400 mtu --config")
 	if nft < 0 || ovpn < 0 {
 		t.Fatalf("script is missing a step:\n%s", s)
 	}
