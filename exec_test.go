@@ -42,9 +42,16 @@ func TestExecArgsStreamTimeoutAndVPNIP(t *testing.T) {
 
 	// A shell is interactive: a tty, no wrapper, nothing between podman and the shell.
 	r.cmd, r.timeout, r.vpnIP = nil, 0, ""
+	defer func(f func() bool) { stdinTTY = f }(stdinTTY)
+	stdinTTY = func() bool { return true }
 	sh := r.args()
 	if !slices.Contains(sh, "-it") || sh[len(sh)-1] != r.shell || slices.Contains(sh, "stdbuf") {
 		t.Errorf("shell args: %v", sh)
+	}
+	// stdin not a terminal (`spawn up </dev/null`): no tty, or the shell never sees EOF.
+	stdinTTY = func() bool { return false }
+	if noTTY := r.args(); slices.Contains(noTTY, "-it") || !slices.Contains(noTTY, "-i") {
+		t.Errorf("shell args without a terminal: %v", noTTY)
 	}
 	if strings.Contains(strings.Join(sh, " "), "SPAWN_VPN_IP") {
 		t.Error("SPAWN_VPN_IP set with no tunnel address")

@@ -89,6 +89,9 @@ func pidFile() string { return fmt.Sprintf("/tmp/.spawn-exec-%d", os.Getpid()) }
 // the pid alone left `sh -c '... | tr'` pipelines running.
 const wrapper = `set -m; "$@" <&0 & p=$!; echo "$p" > "$0"; wait "$p"; rc=$?; rm -f "$0"; exit "$rc"`
 
+// stdinTTY is a variable so a test can pick either answer.
+var stdinTTY = func() bool { return isTerminal(os.Stdin) }
+
 // args renders the podman exec invocation.
 func (r execRun) args() []string {
 	ex := []string{"exec", "-e", "PATH=" + r.prof + "/bin", "-w", r.workdir}
@@ -96,6 +99,12 @@ func (r execRun) args() []string {
 		ex = append(ex, "-e", "SPAWN_VPN_IP="+r.vpnIP)
 	}
 	if len(r.cmd) == 0 {
+		// A tty only for a terminal: with one, podman never passes EOF on, so
+		// `spawn up </dev/null` built the env and then hung at its prompt forever.
+		// Without, the shell reads commands from stdin and exits at its end.
+		if !stdinTTY() {
+			return append(ex, "-i", cname(r.env), r.shell)
+		}
 		return append(ex, "-it", cname(r.env), r.shell)
 	}
 	// -i so a command can be piped into: `echo x | spawn up env.toml cat`.
