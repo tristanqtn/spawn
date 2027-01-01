@@ -144,11 +144,63 @@ func (r execRun) run() error {
 			if s == syscall.SIGINT {
 				name = "INT"
 			}
-			// Best effort: if the command already exited there is no pid to signal.
-			podmanOut("exec", cname(r.env), r.prof+"/bin/bash", "-c",
-				`[ -f "$1" ] && kill -`+name+` -- "-$(<"$1")"`, "_", pidFile())
+			r.signalGroup(name)
 		}
 	}
+}
+
+// signalGroup sends a signal to the command's process group inside the env. After INT
+// it watches the group for up to 2s and sends TERM to whatever is left: a
+// non-interactive shell starts its & jobs with SIGINT ignored (POSIX), so INT alone
+// left them running (#42). That has to happen in here, in one exec: podman returns as
+// soon as the command itself dies, and the wrapper then removes the pid file.
+// Best effort: if the command already exited there is no pid to signal.
+func (r execRun) signalGroup(name string) {
+	script := `[ -f "$1" ] || exit 0; g=-$(<"$1"); kill -` + name + ` -- "$g"`
+	if name == "INT" {
+		script += `; for ((i = 0; i < 20; i++)); do kill -0 -- "$g" 2>/dev/null || exit 0; "$2"/sleep 0.1; done; kill -TERM -- "$g"`
+	}
+	podmanOut("exec", cname(r.env), r.prof+"/bin/bash", "-c", script, "_", pidFile(), r.prof+"/bin")
+}
+
+// takeTimeout strips leading --timeout D / --timeout=D flags from args.
+func takeTimeout(args []string) ([]string, time.Duration, error) {
+	var timeout time.Duration
+	for len(args) > 0 && (args[0] == "--timeout" || strings.HasPrefix(args[0], "--timeout=")) {
+		v, ok := strings.CutPrefix(args[0], "--timeout=")
+		args = args[1:]
+		if !ok && len(args) > 0 {
+			v, args = args[0], args[1:]
+		}
+		d, err := time.ParseDuration(v)
+		if err != nil || d <= 0 {
+			return nil, 0, fmt.Errorf("--timeout %q is not a duration like 90s or 5m", v)
+		}
+		timeout = d
+	}
+	return args, timeout, nil
+}
+
+// execArgs parses `spawn exec`'s arguments: the env, then the command. --timeout may
+// come before the env or right after it: `spawn exec lab --timeout 5s -- cmd` used
+// to hand --timeout to the command, which failed with an error naming stdbuf (#42).
+func execArgs(args []string) (env string, cmd []string, timeout time.Duration, err error) {
+	args, timeout, err = takeTimeout(args)
+	if err != nil || len(args) == 0 {
+		return "", nil, 0, err
+	}
+	env = args[0]
+	rest, after, err := takeTimeout(args[1:])
+	if err != nil {
+		return "", nil, 0, err
+	}
+	if after > 0 {
+		timeout = after
+	}
+	if len(rest) > 0 && rest[0] == "--" {
+		rest = rest[1:]
+	}
+	return env, rest, timeout, nil
 }
 
 // exitCode is the status a command in the env exited with, so spawn can exit with it

@@ -78,3 +78,26 @@ func TestExecWrapperKeepsStdinAndStatus(t *testing.T) {
 		t.Error("pid file left behind")
 	}
 }
+
+// --timeout goes before the env or right after it; after `--` it belongs to the command.
+func TestExecArgsTimeoutEitherSide(t *testing.T) {
+	for _, tc := range []struct {
+		args    []string
+		cmd     string
+		timeout time.Duration
+	}{
+		{[]string{"--timeout", "5s", "lab", "--", "sleep", "30"}, "sleep 30", 5 * time.Second},
+		{[]string{"lab", "--timeout", "5s", "--", "sleep", "30"}, "sleep 30", 5 * time.Second},
+		{[]string{"lab", "--timeout=5s", "sleep", "30"}, "sleep 30", 5 * time.Second},
+		{[]string{"lab", "--", "--timeout", "5s"}, "--timeout 5s", 0},
+		{[]string{"lab", "echo", "--timeout"}, "echo --timeout", 0},
+	} {
+		env, cmd, timeout, err := execArgs(tc.args)
+		if err != nil || env != "lab" || strings.Join(cmd, " ") != tc.cmd || timeout != tc.timeout {
+			t.Errorf("%v: got env=%q cmd=%q timeout=%v err=%v", tc.args, env, cmd, timeout, err)
+		}
+	}
+	if _, _, _, err := execArgs([]string{"lab", "--timeout", "soon", "true"}); err == nil {
+		t.Error("a bad duration after the env was accepted")
+	}
+}
