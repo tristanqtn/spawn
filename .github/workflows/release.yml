@@ -52,6 +52,9 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Optional: each channel is skipped while its secret is empty.
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          AUR_KEY: ${{ secrets.AUR_KEY }}
       # Anyone can then check that an asset was built here, from this commit:
       #   gh attestation verify spawn_0.1.0_linux_amd64.tar.gz --repo tristanqtn/spawn
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
