@@ -1,3 +1,5 @@
 /spawn
 /dist/
 /build/
+# Written by release.yml for the release to ship; untracked, it made goreleaser refuse a dirty tree.
+/spawn-release-key.asc
