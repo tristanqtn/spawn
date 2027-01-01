@@ -224,6 +224,20 @@ attestation for each asset. A tag with a suffix, such as `v0.2.0-rc.1`, becomes 
 pre-release. The release notes are GitHub's own, one line per pull request merged since
 the previous tag, which is one more reason to keep pull request titles readable.
 
+The `.deb` and `.rpm` are signed with a dedicated release key, kept as two repository
+secrets: `RELEASE_GPG_KEY` (the armored private key) and `RELEASE_GPG_PASSPHRASE`.
+`release.yml` refuses to run without them, and ships the public half as
+`spawn-release-key.asc` with every release. To create the key, once:
+
+```sh
+gpg --quick-gen-key "spawn release <you@example.org>" rsa4096 sign 2y
+gpg --armor --export-secret-keys <fingerprint>   # paste into RELEASE_GPG_KEY
+```
+
+To rotate it, generate a new key, replace both secrets, and say so in the next
+release's notes: users import the new `spawn-release-key.asc` before `rpm -i`. Keep the
+old public key in the notes until the releases it signed are no longer supported.
+
 To see exactly what a release would contain without publishing anything:
 
 ```sh

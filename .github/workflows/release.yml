@@ -45,6 +45,21 @@ jobs:
           go-version: "1.26"
           check-latest: true
       - run: go test -short ./...
+      # The packages' signing key, armored, from the RELEASE_GPG_KEY secret; its
+      # passphrase is RELEASE_GPG_PASSPHRASE. A release without them is refused rather
+      # than shipped unsigned: rpm -i on a recent Fedora rejects an unsigned package.
+      - name: the package signing key
+        env:
+          KEY: ${{ secrets.RELEASE_GPG_KEY }}
+        run: |
+          [ -n "$KEY" ] || { echo "::error::RELEASE_GPG_KEY is not set"; exit 1; }
+          umask 077
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/release.asc"
+          echo "NFPM_GPG_KEY_FILE=$RUNNER_TEMP/release.asc" >> "$GITHUB_ENV"
+          # The public half ships with the release, for rpm --import.
+          gpg --batch --import "$RUNNER_TEMP/release.asc"
+          gpg --armor --export > spawn-release-key.asc
+          test -s spawn-release-key.asc
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           distribution: goreleaser
@@ -52,6 +67,7 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NFPM_PASSPHRASE: ${{ secrets.RELEASE_GPG_PASSPHRASE }}
       # Anyone can then check that an asset was built here, from this commit:
       #   gh attestation verify spawn_0.1.0_linux_amd64.tar.gz --repo tristanqtn/spawn
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2

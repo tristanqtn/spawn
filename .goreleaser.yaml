@@ -75,6 +75,16 @@ nfpms:
         dst: /usr/share/doc/spawn/README.md
       - src: LICENSE
         dst: /usr/share/doc/spawn/copyright
+    # Signed with the release key when the release workflow provides it (see
+    # CONTRIBUTING, Releasing). Unset, as in CI's snapshot build, the key file is empty
+    # and nfpm builds the packages unsigned.
+    rpm:
+      signature:
+        key_file: '{{ if index .Env "NFPM_GPG_KEY_FILE" }}{{ .Env.NFPM_GPG_KEY_FILE }}{{ end }}'
+    deb:
+      signature:
+        key_file: '{{ if index .Env "NFPM_GPG_KEY_FILE" }}{{ .Env.NFPM_GPG_KEY_FILE }}{{ end }}'
+        type: origin
 
 checksum:
   name_template: SHA256SUMS
@@ -92,6 +102,9 @@ release:
     name: spawn
   # A tag like v1.2.0-rc.1 becomes a pre-release, never "latest".
   prerelease: auto
+  # Exported from the signing key by release.yml.
+  extra_files:
+    - glob: ./spawn-release-key.asc
   footer: |
     **Install:** download the archive for your architecture, check it against
     `SHA256SUMS`, and put `spawn` on your PATH — or install the `.deb` / `.rpm`
